@@ -111,11 +111,11 @@ export default function ProjectsPage({ go, openImport }) {
                   </div>
                   <div>
                     <span>انجام‌شده</span>
-                    <b>{sec(m.doneSec)} ث</b>
+                    <b>{sec(m.doneSec)} ث{m.totalFrames > 0 ? ` · ${num(m.doneFrames)} ف` : ''}</b>
                   </div>
                   <div>
                     <span>باقی‌مانده</span>
-                    <b>{sec(m.remainSec)} ث</b>
+                    <b>{sec(m.remainSec)} ث{m.totalFrames > 0 ? ` · ${num(m.remainFrames)} ف` : ''}</b>
                   </div>
                   <div>
                     <span>درآمد کسب‌شده</span>

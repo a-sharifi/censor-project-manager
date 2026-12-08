@@ -78,6 +78,7 @@ export default function ImportModal({ open, onClose, initialPath, onCreated }) {
   const files = data?.files || [];
   const chosen = useMemo(() => files.filter((_, i) => include[i]), [files, include]);
   const totalSec = chosen.reduce((s, f) => s + f.durationSec, 0);
+  const totalFrames = chosen.reduce((s, f) => s + (f.frames || 0), 0);
   const rateNum = Number(form.rate) || 0;
   const total = (totalSec / 60) * rateNum;
   const zero = chosen.filter((f) => !f.durationSec).length;
@@ -131,6 +132,11 @@ export default function ImportModal({ open, onClose, initialPath, onCreated }) {
               <span>
                 <Icon name="clock" size={15} /> {sec(totalSec)} ثانیه
               </span>
+              {totalFrames > 0 && (
+                <span>
+                  <Icon name="layers" size={15} /> {num(totalFrames)} فریم
+                </span>
+              )}
               <span className="money">
                 <Icon name="coin" size={15} /> {money(total)} {TOMAN}
               </span>
@@ -222,6 +228,11 @@ export default function ImportModal({ open, onClose, initialPath, onCreated }) {
             <Badge tone="cyan" icon="clock">
               مجموع {longDur(totalSec)}
             </Badge>
+            {totalFrames > 0 && (
+              <Badge tone="violet" icon="layers">
+                {num(totalFrames)} فریم
+              </Badge>
+            )}
             {hint && (
               <Badge tone={hint.ok ? 'green' : 'amber'} icon={hint.ok ? 'check' : 'alert'}>
                 نام فایل می‌گوید {num(hint.exp)} ثانیه — {hint.ok ? 'مطابقت دارد' : 'با مجموع تفاوت دارد'}
@@ -247,6 +258,7 @@ export default function ImportModal({ open, onClose, initialPath, onCreated }) {
               <span style={{ flex: 1 }}>فایل</span>
               <span className="w-90">حجم</span>
               <span className="w-90">مدت</span>
+              <span className="w-90">فریم</span>
               <span className="w-120">مبلغ</span>
             </div>
             <div className="mini-body">
@@ -262,6 +274,7 @@ export default function ImportModal({ open, onClose, initialPath, onCreated }) {
                   </span>
                   <span className="w-90 muted"><bdi dir="ltr">{bytes(f.size)}</bdi></span>
                   <span className="w-90">{f.durationSec ? `${sec(f.durationSec)} ث` : '—'}</span>
+                  <span className="w-90 muted">{f.frames ? num(f.frames) : '—'}</span>
                   <span className="w-120 money-text">{money((f.durationSec / 60) * rateNum)}</span>
                 </div>
               ))}

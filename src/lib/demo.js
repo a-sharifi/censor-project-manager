@@ -15,16 +15,21 @@ export function makeDemo() {
   const day = 86400000;
   const mk = (name, rate, client, n, createdDaysAgo, doneRatio, deadlineIn, opts = {}) => {
     const created = now - createdDaysAgo * day;
-    const files = Array.from({ length: n }, (_, i) => ({
-      id: uid(),
-      name: `${i + 1}${rnd() > 0.8 ? '-' + (1 + Math.floor(rnd() * 3)) : ''}.mp4`,
-      folder: '',
-      size: Math.round(300000 + rnd() * 3e6),
-      durationSec: Math.round((0.6 + rnd() * rnd() * 14) * 1000) / 1000,
-      done: false,
-      doneAt: null,
-      note: '',
-    }));
+    const files = Array.from({ length: n }, (_, i) => {
+      const durationSec = Math.round((0.6 + rnd() * rnd() * 14) * 1000) / 1000;
+      return {
+        id: uid(),
+        name: `${i + 1}${rnd() > 0.8 ? '-' + (1 + Math.floor(rnd() * 3)) : ''}.mp4`,
+        folder: '',
+        size: Math.round(300000 + rnd() * 3e6),
+        durationSec,
+        fps: 23.98,
+        frames: Math.round(durationSec * 23.976),
+        done: false,
+        doneAt: null,
+        note: '',
+      };
+    });
     const doneN = Math.round(n * doneRatio);
     for (let i = 0; i < doneN; i += 1) {
       const span = (opts.finishedDaysAgo != null ? created - (now - opts.finishedDaysAgo * day) : now - created) * -1;

@@ -5,13 +5,17 @@ export const fileCost = (f, rate) => ((f.durationSec || 0) / 60) * (rate || 0);
 export function metrics(p) {
   let totalSec = 0;
   let doneSec = 0;
+  let totalFrames = 0;
+  let doneFrames = 0;
   let doneFiles = 0;
   let lastDoneAt = null;
   let firstDoneAt = null;
   for (const f of p.files) {
     totalSec += f.durationSec || 0;
+    totalFrames += f.frames || 0;
     if (f.done) {
       doneSec += f.durationSec || 0;
+      doneFrames += f.frames || 0;
       doneFiles += 1;
       if (f.doneAt) {
         const t = new Date(f.doneAt).getTime();
@@ -22,6 +26,7 @@ export function metrics(p) {
   }
   const rate = p.rate || 0;
   const remainSec = Math.max(0, totalSec - doneSec);
+  const remainFrames = Math.max(0, totalFrames - doneFrames);
   const totalCost = (totalSec / 60) * rate;
   const earned = (doneSec / 60) * rate;
   const remainCost = Math.max(0, totalCost - earned);
@@ -32,6 +37,9 @@ export function metrics(p) {
     totalSec,
     doneSec,
     remainSec,
+    totalFrames,
+    doneFrames,
+    remainFrames,
     totalCost,
     earned,
     remainCost,
@@ -56,6 +64,9 @@ export function overall(projects) {
     totalSec: 0,
     doneSec: 0,
     remainSec: 0,
+    totalFrames: 0,
+    doneFrames: 0,
+    remainFrames: 0,
     totalCost: 0,
     earned: 0,
     remainCost: 0,
@@ -70,6 +81,9 @@ export function overall(projects) {
     o.totalSec += m.totalSec;
     o.doneSec += m.doneSec;
     o.remainSec += m.remainSec;
+    o.totalFrames += m.totalFrames;
+    o.doneFrames += m.doneFrames;
+    o.remainFrames += m.remainFrames;
     o.totalCost += m.totalCost;
     o.earned += m.earned;
     o.remainCost += m.remainCost;

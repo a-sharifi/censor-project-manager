@@ -19,6 +19,7 @@ export function collectEvents(projects) {
           t,
           day: dayKey(t),
           sec: f.durationSec || 0,
+          frames: f.frames || 0,
           cost: fileCost(f, p.rate),
           projectId: p.id,
           projectName: p.name,
@@ -70,8 +71,9 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
   /* ----- daily series within range ----- */
   const byDay = new Map();
   for (const e of events) {
-    const o = byDay.get(e.day) || { sec: 0, cost: 0, files: 0 };
+    const o = byDay.get(e.day) || { sec: 0, frames: 0, cost: 0, files: 0 };
     o.sec += e.sec;
+    o.frames += e.frames;
     o.cost += e.cost;
     o.files += 1;
     byDay.set(e.day, o);
@@ -79,7 +81,7 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
   const daily = [];
   for (let i = 0; i < nDays; i += 1) {
     const d = addDays(start, i);
-    const o = byDay.get(dayKey(d)) || { sec: 0, cost: 0, files: 0 };
+    const o = byDay.get(dayKey(d)) || { sec: 0, frames: 0, cost: 0, files: 0 };
     daily.push({ date: d, ...o });
   }
   let cum = 0;
@@ -94,6 +96,7 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
   const kpi = {
     earned: inRange.reduce((s, e) => s + e.cost, 0),
     sec: inRange.reduce((s, e) => s + e.sec, 0),
+    frames: inRange.reduce((s, e) => s + e.frames, 0),
     files: inRange.length,
     activeDays: daily.filter((d) => d.files > 0).length,
     nDays,
@@ -109,18 +112,19 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
   if (range.days) {
     const pStart = addDays(start, -range.days);
     const pe = events.filter((e) => e.t >= pStart && e.t < start);
-    prev = { earned: pe.reduce((s, e) => s + e.cost, 0), sec: pe.reduce((s, e) => s + e.sec, 0), files: pe.length };
+    prev = { earned: pe.reduce((s, e) => s + e.cost, 0), sec: pe.reduce((s, e) => s + e.sec, 0), frames: pe.reduce((s, e) => s + e.frames, 0), files: pe.length };
   }
 
   /* ----- monthly (last 12 Jalali months, always) ----- */
   const curMonth = monthIndex(now);
   const monthly = [];
-  for (let i = 11; i >= 0; i -= 1) monthly.push({ idx: curMonth - i, sec: 0, cost: 0, files: 0, addedSec: 0, addedProjects: 0, addedValue: 0 });
+  for (let i = 11; i >= 0; i -= 1) monthly.push({ idx: curMonth - i, sec: 0, frames: 0, cost: 0, files: 0, addedSec: 0, addedProjects: 0, addedValue: 0 });
   const mMap = new Map(monthly.map((m) => [m.idx, m]));
   for (const e of events) {
     const m = mMap.get(monthIndex(e.t));
     if (m) {
       m.sec += e.sec;
+      m.frames += e.frames;
       m.cost += e.cost;
       m.files += 1;
     }
@@ -162,7 +166,7 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
       const o = byDay.get(dayKey(date));
       const s = o ? o.sec : 0;
       if (s > heatMax) heatMax = s;
-      col.push({ date, sec: s, cost: o ? o.cost : 0, files: o ? o.files : 0, future });
+      col.push({ date, sec: s, frames: o ? o.frames : 0, cost: o ? o.cost : 0, files: o ? o.files : 0, future });
     }
     heat.push(col);
   }
@@ -264,6 +268,7 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
   const allTime = {
     events: events.length,
     sec: events.reduce((s, e) => s + e.sec, 0),
+    frames: events.reduce((s, e) => s + e.frames, 0),
     earned: events.reduce((s, e) => s + e.cost, 0),
     activeDays: allDays.length,
     span: activeSpan,
@@ -288,7 +293,7 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
   // recent
   const recent = [...events].reverse().slice(0, 12);
   const todayKey = dayKey(today);
-  const todayAgg = byDay.get(todayKey) || { sec: 0, cost: 0, files: 0 };
+  const todayAgg = byDay.get(todayKey) || { sec: 0, frames: 0, cost: 0, files: 0 };
   const intake = monthly;
 
   return {

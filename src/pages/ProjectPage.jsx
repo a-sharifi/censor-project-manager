@@ -139,9 +139,9 @@ export default function ProjectPage({ id, go }) {
       </div>
 
       <div className="grid-stats six">
-        <Stat icon="film" tone="violet" label="مجموع زمان" value={sec(m.totalSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(m.totalSec)}</bdi> · {num(m.nFiles)} فایل</>} />
-        <Stat icon="check" tone="cyan" label="انجام‌شده" value={sec(m.doneSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(m.doneSec)}</bdi> · {num(m.doneFiles)} فایل</>} />
-        <Stat icon="hourglass" tone="blue" label="باقی‌مانده" value={sec(m.remainSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(m.remainSec)}</bdi> · {num(m.remainFiles)} فایل</>} />
+        <Stat icon="film" tone="violet" label="مجموع زمان" value={sec(m.totalSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(m.totalSec)}</bdi> · {num(m.nFiles)} فایل{m.totalFrames > 0 ? ` · ${num(m.totalFrames)} فریم` : ''}</>} />
+        <Stat icon="check" tone="cyan" label="انجام‌شده" value={sec(m.doneSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(m.doneSec)}</bdi> · {num(m.doneFiles)} فایل{m.totalFrames > 0 ? ` · ${num(m.doneFrames)} فریم` : ''}</>} />
+        <Stat icon="hourglass" tone="blue" label="باقی‌مانده" value={sec(m.remainSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(m.remainSec)}</bdi> · {num(m.remainFiles)} فایل{m.totalFrames > 0 ? ` · ${num(m.remainFrames)} فریم` : ''}</>} />
         <Stat icon="coin" tone="green" label="درآمد کسب‌شده" value={money(m.earned)} unit={TOMAN} sub={`${num(m.progress * 100, 1)}٪ از مبلغ کل`} />
         <Stat icon="wallet" tone="amber" label="درآمد باقی‌مانده" value={money(m.remainCost)} unit={TOMAN} sub={`مبلغ کل: ${money(m.totalCost)}`} />
         <Stat icon="calendar" tone="pink" label={p.finishedAt ? 'مدت انجام پروژه' : 'روزهای سپری‌شده'} value={num(finishedDays)} unit="روز" sub={`شروع: ${fmtDate(p.createdAt)}${p.finishedAt ? ` · پایان: ${fmtDate(p.finishedAt)}` : ''}`} />
@@ -233,6 +233,7 @@ export default function ProjectPage({ id, go }) {
                   <th style={{ width: 46 }}>#</th>
                   <th>فایل</th>
                   <th>مدت</th>
+                  <th>فریم</th>
                   <th>مبلغ ({TOMAN})</th>
                   <th>تاریخ انجام</th>
                   <th style={{ width: 84 }} />
@@ -271,6 +272,7 @@ export default function ProjectPage({ id, go }) {
                       <span className="dur">{sec(f.durationSec)} ث</span>
                       <small className="muted"> · <bdi dir="ltr">{clock(f.durationSec)}</bdi></small>
                     </td>
+                    <td className="muted">{f.frames ? num(f.frames) : '—'}</td>
                     <td className={f.done ? 'money-text' : ''}>{money(fileCost(f, p.rate))}</td>
                     <td className="muted">{f.doneAt ? fmtDateTime(f.doneAt) : '—'}</td>
                     <td onClick={(e) => e.stopPropagation()}>
@@ -294,7 +296,7 @@ export default function ProjectPage({ id, go }) {
                 ))}
                 {shown.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 36 }}>
+                    <td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 36 }}>
                       فایلی با این فیلتر وجود ندارد.
                     </td>
                   </tr>
@@ -443,6 +445,7 @@ function PaymentsCard({ p, m }) {
 function FileModal({ file, rate, onClose, onSave }) {
   const [name, setName] = useState(file?.name || '');
   const [dur, setDur] = useState(file?.durationSec ?? '');
+  const [frames, setFrames] = useState(file?.frames ?? '');
   const [note, setNote] = useState(file?.note || '');
   const [doneAt, setDoneAt] = useState(file?.doneAt || null);
   return (
@@ -459,7 +462,15 @@ function FileModal({ file, rate, onClose, onSave }) {
             variant="primary"
             icon="check"
             disabled={!name.trim() || dur === ''}
-            onClick={() => onSave({ name: name.trim(), durationSec: Number(dur) || 0, note: note.trim(), ...(file?.done ? { doneAt } : {}) })}
+            onClick={() =>
+              onSave({
+                name: name.trim(),
+                durationSec: Number(dur) || 0,
+                frames: Number(frames) || 0,
+                note: note.trim(),
+                ...(file?.done ? { doneAt } : {}),
+              })
+            }
           >
             ذخیره
           </Button>
@@ -472,6 +483,9 @@ function FileModal({ file, rate, onClose, onSave }) {
         </Field>
         <Field label="مدت (ثانیه)" hint={`مبلغ این فایل: ${money(((Number(dur) || 0) / 60) * rate)} ${TOMAN}`}>
           <NumberField value={dur} onChange={setDur} decimals={3} suffix="ثانیه" />
+        </Field>
+        <Field label="تعداد فریم (اختیاری)">
+          <NumberField value={frames} onChange={setFrames} decimals={0} suffix="فریم" />
         </Field>
         {file?.done && (
           <Field label="تاریخ انجام">

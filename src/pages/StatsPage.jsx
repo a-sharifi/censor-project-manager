@@ -48,25 +48,27 @@ export default function StatsPage({ go }) {
   const dailyData = s.daily.map((d) => ({
     label: fmtDayMonth(d.date),
     fullLabel: `${fmtWeekday(d.date)} ${fmtDateLong(d.date)}`,
-    value: metric === 'sec' ? d.sec : metric === 'cost' ? d.cost : d.files,
+    value: metric === 'sec' ? d.sec : metric === 'cost' ? d.cost : metric === 'frames' ? d.frames : d.files,
     tip:
       metric === 'sec'
         ? `${sec(d.sec)} ثانیه · ${num(d.files)} فایل`
         : metric === 'cost'
           ? `${money(d.cost)} ${TOMAN}`
-          : `${num(d.files)} فایل · ${sec(d.sec)} ثانیه`,
+          : metric === 'frames'
+            ? `${num(d.frames)} فریم · ${sec(d.sec)} ثانیه`
+            : `${num(d.files)} فایل · ${sec(d.sec)} ثانیه`,
   }));
   const dailyMax = Math.max(0, ...dailyData.map((d) => d.value));
-  const dAxis = metric === 'cost' ? moneyAxis(dailyMax) : { fmt: compactAxis, unit: metric === 'sec' ? 'ثانیه' : 'فایل' };
+  const dAxis = metric === 'cost' ? moneyAxis(dailyMax) : { fmt: compactAxis, unit: metric === 'sec' ? 'ثانیه' : metric === 'frames' ? 'فریم' : 'فایل' };
 
   /* ---- monthly ---- */
-  const monthVals = s.monthly.map((m) => (monthMetric === 'cost' ? m.cost : monthMetric === 'sec' ? m.sec : m.files));
-  const mAxis = monthMetric === 'cost' ? moneyAxis(Math.max(0, ...monthVals)) : { fmt: compactAxis, unit: monthMetric === 'sec' ? 'ثانیه' : 'فایل' };
+  const monthVals = s.monthly.map((m) => (monthMetric === 'cost' ? m.cost : monthMetric === 'sec' ? m.sec : monthMetric === 'frames' ? m.frames : m.files));
+  const mAxis = monthMetric === 'cost' ? moneyAxis(Math.max(0, ...monthVals)) : { fmt: compactAxis, unit: monthMetric === 'sec' ? 'ثانیه' : monthMetric === 'frames' ? 'فریم' : 'فایل' };
   const monthData = s.monthly.map((m, i) => ({
     label: shortMonthIdx(m.idx),
     fullLabel: fmtMonthIdx(m.idx, true),
     value: monthVals[i],
-    tip: `${money(m.cost)} ${TOMAN} · ${sec(m.sec)} ثانیه · ${num(m.files)} فایل`,
+    tip: `${money(m.cost)} ${TOMAN} · ${sec(m.sec)} ثانیه${m.frames ? ` · ${num(m.frames)} فریم` : ''} · ${num(m.files)} فایل`,
   }));
 
   /* ---- cumulative ---- */
@@ -135,7 +137,7 @@ export default function StatsPage({ go }) {
       {/* KPIs for the selected period */}
       <div className="grid-stats">
         <Stat icon="coin" tone="green" label={`درآمد (${s.range.label})`} value={money(k.earned)} unit={TOMAN} trend={trendOf(k.earned, s.prev?.earned)} sub={s.prev ? `دوره قبل: ${money(s.prev.earned)}` : `میانگین هر روز فعال: ${money(k.avgEarnPerActiveDay)}`} />
-        <Stat icon="film" tone="cyan" label="ثانیه انجام‌شده" value={sec(k.sec)} unit="ثانیه" trend={trendOf(k.sec, s.prev?.sec)} sub={<><bdi dir="ltr">{clock(k.sec)}</bdi> · {longDur(k.sec)}</>} />
+        <Stat icon="film" tone="cyan" label="ثانیه انجام‌شده" value={sec(k.sec)} unit="ثانیه" trend={trendOf(k.sec, s.prev?.sec)} sub={<><bdi dir="ltr">{clock(k.sec)}</bdi>{k.frames > 0 ? ` · ${num(k.frames)} فریم` : ` · ${longDur(k.sec)}`}</>} />
         <Stat icon="checkAll" tone="violet" label="فایل‌های انجام‌شده" value={num(k.files)} unit="فایل" trend={trendOf(k.files, s.prev?.files)} sub={`میانگین ${num(k.files / Math.max(1, k.activeDays), 1)} فایل در روز فعال`} />
         <Stat icon="calendar" tone="blue" label="روزهای فعال" value={num(k.activeDays)} unit={`از ${num(k.nDays)} روز`} sub={`${num((k.activeDays / k.nDays) * 100)}٪ روزها کار ثبت شده`} />
         <Stat icon="trend" tone="amber" label="میانگین هر روز فعال" value={sec(k.avgPerActiveDay)} unit="ثانیه" sub={`میانگین کل روزها: ${sec(k.avgPerDay)} ثانیه`} />
@@ -151,6 +153,7 @@ export default function StatsPage({ go }) {
             onChange={setMetric}
             options={[
               { value: 'sec', label: 'ثانیه' },
+              { value: 'frames', label: 'فریم' },
               { value: 'cost', label: 'درآمد' },
               { value: 'files', label: 'فایل' },
             ]}
@@ -172,6 +175,7 @@ export default function StatsPage({ go }) {
               options={[
                 { value: 'cost', label: 'درآمد' },
                 { value: 'sec', label: 'ثانیه' },
+                { value: 'frames', label: 'فریم' },
                 { value: 'files', label: 'فایل' },
               ]}
             />
@@ -187,7 +191,7 @@ export default function StatsPage({ go }) {
       </div>
 
       <Card title="تقویم فعالیت (۲۷ هفته اخیر)" icon="flame">
-        <Heatmap cols={s.heat.cols} max={s.heat.max} fmtTip={(c) => (c.files ? `${sec(c.sec)} ثانیه · ${num(c.files)} فایل · ${money(c.cost)} ${TOMAN}` : 'بدون فعالیت')} />
+        <Heatmap cols={s.heat.cols} max={s.heat.max} fmtTip={(c) => (c.files ? `${sec(c.sec)} ثانیه${c.frames ? ` · ${num(c.frames)} فریم` : ''} · ${num(c.files)} فایل · ${money(c.cost)} ${TOMAN}` : 'بدون فعالیت')} />
         <div className="streaks">
           <div><Icon name="flame" size={16} /> روزهای متوالی فعلی: <b>{num(t.streak.current)} روز</b></div>
           <div><Icon name="trophy" size={16} /> بیشترین روزهای متوالی: <b>{num(t.streak.longest)} روز</b></div>
@@ -372,6 +376,7 @@ export default function StatsPage({ go }) {
             <li><span>کوتاه‌ترین کلیپ</span><b>{s.clips.shortest ? <>{sec(s.clips.shortest.f.durationSec)} ثانیه · <bdi dir="ltr">{s.clips.shortest.f.name}</bdi></> : '—'}</b></li>
             <li><span>میانگین طول کلیپ</span><b>{sec(s.clips.avg)} ثانیه</b></li>
             <li><span>مجموع ثانیه‌های انجام‌شده</span><b>{sec(t.sec)} ثانیه</b></li>
+            <li><span>مجموع فریم‌های انجام‌شده</span><b>{t.frames > 0 ? `${num(t.frames)} فریم` : '—'}</b></li>
             <li><span>مجموع فایل‌های انجام‌شده</span><b>{num(t.events)}</b></li>
             <li><span>اولین ثبت کار</span><b>{t.firstEvent ? fmtDateLong(t.firstEvent) : '—'}</b></li>
           </ul>

@@ -45,14 +45,20 @@ function loadMusicMetadata() {
   return mmPromise;
 }
 
-async function probeDuration(file) {
+async function probeMedia(file) {
   try {
     const mm = await loadMusicMetadata();
     const meta = await mm.parseFile(file, { duration: true, skipCovers: true });
-    const d = meta?.format?.duration;
-    return Number.isFinite(d) && d > 0 ? d : 0;
+    const rawDur = meta?.format?.duration;
+    const durationSec = Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur * 1000) / 1000 : 0;
+    const vTrack = (meta?.format?.trackInfo || []).find((t) => t.video || t.type === 1);
+    const rawFps = vTrack?.video?.frameRate || meta?.format?.framerate || 0;
+    const vDur = Number.isFinite(vTrack?.duration) && vTrack.duration > 0 ? vTrack.duration : rawDur || 0;
+    const fps = Number.isFinite(rawFps) && rawFps > 0 ? Math.round(rawFps * 100) / 100 : 0;
+    const frames = rawFps > 0 && vDur > 0 ? Math.round(vDur * rawFps) : 0;
+    return { durationSec, fps, frames };
   } catch {
-    return 0;
+    return { durationSec: 0, fps: 0, frames: 0 };
   }
 }
 
@@ -151,7 +157,7 @@ async function analyze(src, onProgress = () => {}) {
     for (const f of list) {
       i += 1;
       onProgress({ phase: 'probe', current: i, total: list.length, file: path.basename(f.rel) });
-      const [st, dur] = await Promise.all([fsp.stat(f.full), probeDuration(f.full)]);
+      const [st, media] = await Promise.all([fsp.stat(f.full), probeMedia(f.full)]);
       let rel = f.rel.split(path.sep).join('/');
       if (stripRoot) rel = rel.split('/').slice(1).join('/');
       const folder = path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel);
@@ -159,7 +165,9 @@ async function analyze(src, onProgress = () => {}) {
         name: path.posix.basename(rel),
         folder,
         size: st.size,
-        durationSec: Math.round(dur * 1000) / 1000,
+        durationSec: media.durationSec,
+        frames: media.frames,
+        fps: media.fps,
       });
     }
     return { name, source: base, kind, files };

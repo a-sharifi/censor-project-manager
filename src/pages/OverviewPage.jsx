@@ -63,8 +63,8 @@ export default function OverviewPage({ go, openImport }) {
       <div className="grid-stats">
         <Stat icon="coin" tone="green" label="درآمد کسب‌شده" value={money(o.earned)} unit={TOMAN} sub={`از مجموع ${money(o.totalCost)} ${TOMAN}`} />
         <Stat icon="hourglass" tone="amber" label="درآمد باقی‌مانده" value={money(o.remainCost)} unit={TOMAN} sub={`${num(o.remainFiles)} فایل در انتظار انجام`} />
-        <Stat icon="check" tone="cyan" label="ثانیه انجام‌شده" value={sec(o.doneSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(o.doneSec)}</bdi> · {num(o.doneFiles)} فایل</>} />
-        <Stat icon="clock" tone="violet" label="ثانیه باقی‌مانده" value={sec(o.remainSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(o.remainSec)}</bdi> · از {sec(o.totalSec)} ثانیه</>} />
+        <Stat icon="check" tone="cyan" label="ثانیه انجام‌شده" value={sec(o.doneSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(o.doneSec)}</bdi> · {num(o.doneFiles)} فایل{o.totalFrames > 0 ? ` · ${num(o.doneFrames)} فریم` : ''}</>} />
+        <Stat icon="clock" tone="violet" label="ثانیه باقی‌مانده" value={sec(o.remainSec)} unit="ثانیه" sub={<><bdi dir="ltr">{clock(o.remainSec)}</bdi> · از {sec(o.totalSec)} ثانیه{o.totalFrames > 0 ? ` · ${num(o.remainFrames)} فریم مانده` : ''}</>} />
         <Stat
           icon="wallet"
           tone="pink"
@@ -124,6 +124,12 @@ export default function OverviewPage({ go, openImport }) {
                 <span>فایل‌های امروز</span>
                 <b>{num(st.today.files)}</b>
               </div>
+              {st.today.frames > 0 && (
+                <div>
+                  <span>فریم‌های امروز</span>
+                  <b>{num(st.today.frames)}</b>
+                </div>
+              )}
               {goal > 0 && (
                 <div>
                   <span>هدف</span>
@@ -171,7 +177,10 @@ export default function OverviewPage({ go, openImport }) {
                   </td>
                   <td>{money(p.rate)}</td>
                   <td>
-                    {num(m.doneFiles)} / {num(m.nFiles)}
+                    <div className="stack-cell">
+                      <span>{num(m.doneFiles)} / {num(m.nFiles)}</span>
+                      {m.totalFrames > 0 && <small className="muted">{num(m.doneFrames)} / {num(m.totalFrames)} فریم</small>}
+                    </div>
                   </td>
                   <td>
                     <ProjectProgress p={p} m={m} />
@@ -201,7 +210,10 @@ export default function OverviewPage({ go, openImport }) {
                 <td>جمع کل</td>
                 <td />
                 <td>
-                  {num(o.doneFiles)} / {num(o.nFiles)}
+                  <div className="stack-cell">
+                    <span>{num(o.doneFiles)} / {num(o.nFiles)}</span>
+                    {o.totalFrames > 0 && <small className="muted">{num(o.doneFrames)} / {num(o.totalFrames)} فریم</small>}
+                  </div>
                 </td>
                 <td>
                   <div className="pp">

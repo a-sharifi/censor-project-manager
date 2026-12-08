@@ -53,6 +53,8 @@ function reducer(state, a) {
           folder: f.folder || '',
           size: f.size || 0,
           durationSec: f.durationSec || 0,
+          frames: f.frames || 0,
+          fps: f.fps || 0,
           done: false,
           doneAt: null,
           note: '',
@@ -82,7 +84,7 @@ function reducer(state, a) {
     case 'addFile':
       return mapProject(state, a.id, (p) => ({
         ...p,
-        files: [...p.files, { id: uid(), folder: '', size: 0, done: false, doneAt: null, note: '', ...a.file }],
+        files: [...p.files, { id: uid(), folder: '', size: 0, frames: 0, fps: 0, done: false, doneAt: null, note: '', ...a.file }],
       }));
     case 'deleteFiles':
       return mapProject(state, a.id, (p) => {

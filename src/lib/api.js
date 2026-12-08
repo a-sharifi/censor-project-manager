@@ -5,12 +5,17 @@ const mockFiles = (n, seed) => {
     s = (s * 9301 + 49297) % 233280;
     return s / 233280;
   };
-  return Array.from({ length: n }, (_, i) => ({
-    name: `${i + 1}${rnd() > 0.8 ? '-' + (1 + Math.floor(rnd() * 3)) : ''}.mp4`,
-    folder: '',
-    size: Math.round(300000 + rnd() * 3e6),
-    durationSec: Math.round((0.5 + rnd() * 9) * 1000) / 1000,
-  }));
+  return Array.from({ length: n }, (_, i) => {
+    const durationSec = Math.round((0.5 + rnd() * 9) * 1000) / 1000;
+    return {
+      name: `${i + 1}${rnd() > 0.8 ? '-' + (1 + Math.floor(rnd() * 3)) : ''}.mp4`,
+      folder: '',
+      size: Math.round(300000 + rnd() * 3e6),
+      durationSec,
+      fps: 24,
+      frames: Math.round(durationSec * 24),
+    };
+  });
 };
 
 const mock = {
