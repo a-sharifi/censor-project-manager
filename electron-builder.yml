@@ -1,0 +1,65 @@
+appId: ir.rotomanager.app
+productName: Roto Manager
+copyright: Roto Manager
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - electron/**
+  - package.json
+  - "!**/*.map"
+asar: true
+compression: normal
+
+linux:
+  target:
+    - deb
+    - AppImage
+  icon: icon.png
+  category: Video
+  maintainer: Roto Manager <noreply@rotomanager.app>
+  synopsis: Project, earnings and progress manager for video editors
+  description: Manage video editing projects from RAR/ZIP files, track done/remaining seconds and earnings (Toman per minute) with Jalali dates and full statistics.
+  executableName: roto-manager
+  syncDesktopName: true
+  desktop:
+    entry:
+      Name: Roto Manager
+      Comment: Project and earnings manager for video editors
+      StartupWMClass: roto-manager
+  artifactName: Roto-Manager-${version}-linux-${arch}.${ext}
+
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+  packageCategory: video
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: icon.ico
+  # Resource editing needs Wine when cross-building from Linux; the installer itself is unaffected.
+  signAndEditExecutable: false
+  artifactName: Roto-Manager-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Roto Manager
+  installerIcon: icon.ico
+  uninstallerIcon: icon.ico
+  deleteAppDataOnUninstall: false

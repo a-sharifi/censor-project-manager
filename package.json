@@ -1,0 +1,45 @@
+{
+  "name": "roto-manager",
+  "productName": "Roto Manager",
+  "version": "1.0.0",
+  "description": "Project, earnings and progress manager for video editors (Toman / min, Jalali dates)",
+  "author": {
+    "name": "Roto Manager",
+    "email": "noreply@rotomanager.app"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env ROTO_DEV=1 electron .\"",
+    "web": "vite",
+    "build:web": "vite build",
+    "start": "vite build && electron .",
+    "dist:linux": "vite build && electron-builder --linux deb AppImage",
+    "dist:win": "vite build && electron-builder --win nsis",
+    "dist:all": "vite build && electron-builder --linux deb AppImage --win nsis",
+    "test:importer": "node scripts/test-importer.cjs",
+    "dist:win-portable": "vite build && electron-builder --win zip"
+  },
+  "dependencies": {
+    "extract-zip": "^2.0.1",
+    "music-metadata": "^13.1.0",
+    "node-unrar-js": "^2.0.2"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "jalaali-js": "^2.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vazirmatn": "^33.0.3",
+    "vite": "^8.4.2",
+    "wait-on": "^9.5.1"
+  },
+  "homepage": "https://rotomanager.app",
+  "desktopName": "roto-manager.desktop"
+}
