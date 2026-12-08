@@ -16,11 +16,11 @@
     "web": "vite",
     "build:web": "vite build",
     "start": "vite build && electron .",
-    "dist:linux": "vite build && electron-builder --linux deb AppImage",
-    "dist:win": "vite build && electron-builder --win nsis",
-    "dist:all": "vite build && electron-builder --linux deb AppImage --win nsis",
+    "dist:linux": "vite build && electron-builder --linux deb AppImage --publish never",
+    "dist:win": "vite build && electron-builder --win nsis --publish never",
+    "dist:all": "vite build && electron-builder --linux deb AppImage --win nsis --publish never",
     "test:importer": "node scripts/test-importer.cjs",
-    "dist:win-portable": "vite build && electron-builder --win zip"
+    "dist:win-portable": "vite build && electron-builder --win zip --publish never"
   },
   "dependencies": {
     "extract-zip": "^2.0.1",
