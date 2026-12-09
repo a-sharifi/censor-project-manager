@@ -11,6 +11,7 @@ import {
 } from '../lib/format.js';
 import { daysBetween } from '../lib/jalali.js';
 import { exportProjectCsv } from '../lib/exportCsv.js';
+import InvoiceModal from '../components/InvoiceModal.jsx';
 
 export default function ProjectPage({ id, go }) {
   const { state, dispatch, toast } = useStore();
@@ -22,6 +23,7 @@ export default function ProjectPage({ id, go }) {
   const [editFile, setEditFile] = useState(null); // file | 'new'
   const [confirm, setConfirm] = useState(null);
   const [editInfo, setEditInfo] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const last = useRef(null);
 
   const m = useMemo(() => (p ? metrics(p) : null), [p]);
@@ -114,6 +116,9 @@ export default function ProjectPage({ id, go }) {
         <div className="page-actions">
           <Button icon="edit" onClick={() => setEditInfo(true)}>
             ویرایش
+          </Button>
+          <Button variant="primary" icon="receipt" onClick={() => setInvoiceOpen(true)}>
+            صدور فاکتور
           </Button>
           <Button icon="download" onClick={async () => (await exportProjectCsv(p)) && toast('گزارش ذخیره شد')}>
             خروجی Excel
@@ -330,6 +335,7 @@ export default function ProjectPage({ id, go }) {
           }}
         />
       )}
+      <InvoiceModal open={invoiceOpen} projectId={p.id} onClose={() => setInvoiceOpen(false)} />
       {editInfo && <InfoModal p={p} onClose={() => setEditInfo(false)} onSave={(patch) => { update(patch); setEditInfo(false); }} />}
       <Confirm
         open={!!confirm}

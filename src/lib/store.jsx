@@ -8,9 +8,15 @@ const DEFAULT_SETTINGS = {
   digits: 'fa',
   defaultRate: 0,
   dailyGoalSec: 60,
+  // invoice / business profile
+  bizName: '',
+  bizPhone: '',
+  bizPayInfo: '',
+  invoiceNote: 'از اعتماد شما سپاسگزاریم.',
+  invoiceSeq: 1,
 };
 
-const initialState = { version: 1, settings: DEFAULT_SETTINGS, projects: [] };
+const initialState = { version: 1, settings: DEFAULT_SETTINGS, projects: [], invoices: [] };
 
 const now = () => new Date().toISOString();
 
@@ -98,6 +104,16 @@ function reducer(state, a) {
       }));
     case 'deletePayment':
       return mapProject(state, a.id, (p) => ({ ...p, payments: (p.payments || []).filter((x) => x.id !== a.paymentId) }));
+    case 'addInvoice':
+      return {
+        ...state,
+        settings: { ...state.settings, invoiceSeq: (state.settings.invoiceSeq || 1) + 1 },
+        invoices: [a.invoice, ...state.invoices],
+      };
+    case 'updateInvoice':
+      return { ...state, invoices: state.invoices.map((i) => (i.id === a.id ? { ...i, ...a.patch } : i)) };
+    case 'deleteInvoice':
+      return { ...state, invoices: state.invoices.filter((i) => i.id !== a.id) };
     case 'reset':
       return { ...initialState, settings: state.settings };
     default:
@@ -110,6 +126,7 @@ function normalize(d) {
   return {
     version: 1,
     settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) },
+    invoices: Array.isArray(d.invoices) ? d.invoices : [],
     projects: (d.projects || []).map((p) => ({
       payments: [],
       files: [],

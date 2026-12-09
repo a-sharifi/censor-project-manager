@@ -1,10 +1,12 @@
 /** Core money / time calculations. cost = seconds / 60 * rate(Toman per minute) */
 
-export const fileCost = (f, rate) => ((f.durationSec || 0) / 60) * (rate || 0);
+export const fileCost = (f, rate) => Math.round(((f.durationSec || 0) / 60) * (rate || 0));
 
 export function metrics(p) {
   let totalSec = 0;
   let doneSec = 0;
+  let totalCost = 0;
+  let earned = 0;
   let totalFrames = 0;
   let doneFrames = 0;
   let doneFiles = 0;
@@ -13,7 +15,10 @@ export function metrics(p) {
   for (const f of p.files) {
     totalSec += f.durationSec || 0;
     totalFrames += f.frames || 0;
+    const c = fileCost(f, p.rate);
+    totalCost += c;
     if (f.done) {
+      earned += c;
       doneSec += f.durationSec || 0;
       doneFrames += f.frames || 0;
       doneFiles += 1;
@@ -24,11 +29,8 @@ export function metrics(p) {
       }
     }
   }
-  const rate = p.rate || 0;
   const remainSec = Math.max(0, totalSec - doneSec);
   const remainFrames = Math.max(0, totalFrames - doneFrames);
-  const totalCost = (totalSec / 60) * rate;
-  const earned = (doneSec / 60) * rate;
   const remainCost = Math.max(0, totalCost - earned);
   const received = (p.payments || []).reduce((s, x) => s + (x.amount || 0), 0);
   const nFiles = p.files.length;

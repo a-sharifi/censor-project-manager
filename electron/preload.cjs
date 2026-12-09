@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('roto', {
   },
   exportFile: (opts) => ipcRenderer.invoke('file:export', opts),
   importBackup: () => ipcRenderer.invoke('backup:import'),
+  invoiceFontCss: () => ipcRenderer.invoke('invoice:fontCss'),
+  invoicePdf: (opts) => ipcRenderer.invoke('invoice:pdf', opts),
+  showFile: (p) => ipcRenderer.invoke('app:showFile', p),
   openDataDir: () => ipcRenderer.invoke('app:openDataDir'),
   info: () => ipcRenderer.invoke('app:info'),
 });

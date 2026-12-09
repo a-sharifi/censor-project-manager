@@ -624,3 +624,33 @@ textarea.input { resize: vertical; line-height: 1.8; }
 .empty-ico { width: 70px; height: 70px; border-radius: 24px; display: grid; place-items: center; color: var(--accent); background: hsl(262 90% 66% / 0.14); margin-bottom: 6px; }
 .empty h3 { font-size: 18px; }
 .empty p { color: var(--muted); max-width: 440px; margin-bottom: 8px; }
+
+/* ============================================================ finance & invoice */
+.select.full { width: 100%; }
+.ltr-input { direction: ltr; text-align: left; }
+.field.span-2 { grid-column: 1 / -1; }
+.chips.tight { margin: 0; }
+.ledger-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ledger-filters .search { min-width: 190px; }
+.row-actions.show { opacity: 1; }
+.badge-btn { border: 0; background: transparent; padding: 0; }
+.badge-btn:hover .badge { filter: brightness(1.15); }
+.notice.warn { background: hsl(38 96% 58% / 0.13); color: var(--amber); border: 1px solid hsl(38 96% 58% / 0.35); margin-top: 0; }
+.notice.info { background: hsl(262 90% 66% / 0.12); color: var(--text2); border: 1px solid hsl(262 90% 66% / 0.3); margin-top: 0; font-size: 12.5px; line-height: 1.8; }
+.notice .icon { flex: none; }
+
+.inv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 518px; gap: 24px; align-items: start; }
+@media (max-width: 1060px) { .inv-layout { grid-template-columns: 1fr; } }
+.inv-form { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.inv-preview { position: sticky; top: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--bg3); overflow: hidden; }
+.inv-preview-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-weight: 700; font-size: 13px; color: var(--text2); border-bottom: 1px solid var(--border); }
+.inv-frame-wrap { max-height: 600px; overflow: auto; padding: 14px; }
+.inv-frame-wrap iframe { box-shadow: 0 10px 30px -8px rgba(0,0,0,.45); }
+
+.switches { display: flex; flex-direction: column; gap: 10px; }
+.switch { display: flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 500; color: var(--text2); }
+.switch input { display: none; }
+.switch span { width: 40px; height: 22px; border-radius: 20px; background: var(--track); position: relative; flex: none; transition: background .2s; border: 1px solid var(--border); }
+.switch span::after { content: ''; position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.switch input:checked + span { background: linear-gradient(135deg, hsl(262 88% 62%), hsl(228 90% 60%)); border-color: transparent; }
+.switch input:checked + span::after { transform: translateX(-18px); }

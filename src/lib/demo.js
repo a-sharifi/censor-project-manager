@@ -56,7 +56,18 @@ export function makeDemo() {
   };
   return {
     version: 1,
-    settings: { theme: 'dark', digits: 'fa', defaultRate: 45000, dailyGoalSec: 60 },
+    settings: {
+      theme: 'dark',
+      digits: 'fa',
+      defaultRate: 45000,
+      dailyGoalSec: 60,
+      bizName: 'سارا محمدی · تدوین و روتو',
+      bizPhone: '۰۹۱۲ ۱۲۳ ۴۵۶۷',
+      bizPayInfo: 'شماره کارت: ۶۰۳۷-۹۹۷۱-۲۳۴۵-۶۷۸۹\nبه نام: سارا محمدی',
+      invoiceNote: 'از اعتماد شما سپاسگزاریم.',
+      invoiceSeq: 1,
+    },
+    invoices: [],
     projects: [
       mk('From Lost Heiress to Royal Highness roto 323s', 52000, 'استودیو آرمان', 83, 6, 0.42, 5, { paid: 120000 }),
       mk('The Moon Remembers roto 540s', 48000, 'استودیو آرمان', 120, 40, 1, null, { finishedDaysAgo: 12, paid: 430000 }),

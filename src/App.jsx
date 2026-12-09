@@ -8,12 +8,14 @@ import OverviewPage from './pages/OverviewPage.jsx';
 import ProjectsPage from './pages/ProjectsPage.jsx';
 import ProjectPage from './pages/ProjectPage.jsx';
 import StatsPage from './pages/StatsPage.jsx';
+import FinancePage from './pages/FinancePage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import { hueOf, num } from './lib/format.js';
 
 const NAV = [
   { key: 'overview', label: 'نمای کلی', icon: 'dashboard' },
   { key: 'projects', label: 'پروژه‌ها', icon: 'folder' },
+  { key: 'finance', label: 'مالی و فاکتور', icon: 'receipt' },
   { key: 'stats', label: 'آمار و تحلیل', icon: 'chart' },
   { key: 'settings', label: 'تنظیمات', icon: 'settings' },
 ];
@@ -156,6 +158,7 @@ function Shell() {
         {page === 'projects' && <ProjectsPage go={go} openImport={openImport} />}
         {page === 'project' && <ProjectPage key={route.id} id={route.id} go={go} />}
         {page === 'stats' && <StatsPage go={go} />}
+        {page === 'finance' && <FinancePage go={go} />}
         {page === 'settings' && <SettingsPage />}
       </main>
 

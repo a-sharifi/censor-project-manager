@@ -80,7 +80,7 @@ export default function ImportModal({ open, onClose, initialPath, onCreated }) {
   const totalSec = chosen.reduce((s, f) => s + f.durationSec, 0);
   const totalFrames = chosen.reduce((s, f) => s + (f.frames || 0), 0);
   const rateNum = Number(form.rate) || 0;
-  const total = (totalSec / 60) * rateNum;
+  const total = chosen.reduce((s, f) => s + Math.round((f.durationSec / 60) * rateNum), 0);
   const zero = chosen.filter((f) => !f.durationSec).length;
   const hint = useMemo(() => {
     const m = (data?.name || '').match(/(\d+(?:\.\d+)?)\s*s(?:ec)?\b/i);
@@ -275,7 +275,7 @@ export default function ImportModal({ open, onClose, initialPath, onCreated }) {
                   <span className="w-90 muted"><bdi dir="ltr">{bytes(f.size)}</bdi></span>
                   <span className="w-90">{f.durationSec ? `${sec(f.durationSec)} ث` : '—'}</span>
                   <span className="w-90 muted">{f.frames ? num(f.frames) : '—'}</span>
-                  <span className="w-120 money-text">{money((f.durationSec / 60) * rateNum)}</span>
+                  <span className="w-120 money-text">{money(Math.round((f.durationSec / 60) * rateNum))}</span>
                 </div>
               ))}
             </div>

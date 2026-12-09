@@ -94,6 +94,35 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <Card title="مشخصات فاکتور" icon="receipt">
+        <p className="muted small" style={{ marginBottom: 14 }}>
+          این اطلاعات بالای همه فاکتورهای PDF چاپ می‌شود.
+        </p>
+        <div className="form-grid">
+          <Field label="نام شما / استودیو">
+            <input className="input" value={s.bizName || ''} onChange={(e) => set({ bizName: e.target.value })} placeholder="مثلاً سارا محمدی" />
+          </Field>
+          <Field label="شماره تماس">
+            <input className="input ltr-input" value={s.bizPhone || ''} onChange={(e) => set({ bizPhone: e.target.value })} placeholder="09xx xxx xxxx" />
+          </Field>
+          <Field label="اطلاعات پرداخت (کارت / شبا)" className="span-2">
+            <textarea
+              className="input"
+              rows={3}
+              value={s.bizPayInfo || ''}
+              onChange={(e) => set({ bizPayInfo: e.target.value })}
+              placeholder={'شماره کارت: 6037-xxxx-xxxx-xxxx\nبه نام: …'}
+            />
+          </Field>
+          <Field label="یادداشت پیش‌فرض زیر فاکتور">
+            <input className="input" value={s.invoiceNote || ''} onChange={(e) => set({ invoiceNote: e.target.value })} />
+          </Field>
+          <Field label="شماره فاکتور بعدی">
+            <NumberField value={s.invoiceSeq} onChange={(v) => set({ invoiceSeq: v === '' ? 1 : Math.max(1, v) })} />
+          </Field>
+        </div>
+      </Card>
+
       <Card title="داده‌ها و پشتیبان‌گیری" icon="database">
         <div className="settings-row">
           <div>

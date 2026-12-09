@@ -66,6 +66,44 @@ async function rotateBackup() {
   } catch {}
 }
 
+/* ---------- invoice PDF ---------- */
+let fontCssCache = null;
+function invoiceFontCss() {
+  if (fontCssCache) return fontCssCache;
+  const weights = { Regular: 400, Medium: 500, SemiBold: 600, Bold: 700, ExtraBold: 800 };
+  fontCssCache = Object.entries(weights)
+    .map(([name, w]) => {
+      const b64 = fs.readFileSync(path.join(__dirname, 'fonts', `Vazirmatn-UI-${name}.woff2`)).toString('base64');
+      return `@font-face{font-family:'Vazirmatn UI';font-weight:${w};font-style:normal;src:url(data:font/woff2;base64,${b64}) format('woff2');}`;
+    })
+    .join('\n');
+  return fontCssCache;
+}
+
+async function htmlToPdf(html) {
+  const tmp = path.join(app.getPath('temp'), `roto-invoice-${Date.now()}.html`);
+  await fsp.writeFile(tmp, html, 'utf8');
+  const w = new BrowserWindow({
+    show: false,
+    width: 794,
+    height: 1123,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+  });
+  try {
+    await w.loadFile(tmp);
+    await w.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
+    return await w.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      preferCSSPageSize: true,
+      margins: { marginType: 'none' },
+    });
+  } finally {
+    w.destroy();
+    fsp.rm(tmp, { force: true }).catch(() => {});
+  }
+}
+
 /* ---------- window ---------- */
 function createWindow() {
   win = new BrowserWindow({
@@ -106,6 +144,15 @@ function createWindow() {
     });
     win.webContents.on('did-finish-load', async () => {
       try {
+        if (process.env.ROTO_SMOKE_HTML) {
+          // PDF self-test: render the given HTML file through the real htmlToPdf()
+          const html = await fsp.readFile(process.env.ROTO_SMOKE_HTML, 'utf8');
+          const pdf = await htmlToPdf(html);
+          await fsp.writeFile(process.env.ROTO_SMOKE_PDF_OUT, pdf);
+          console.log('SMOKE PDF:', pdf.length, 'bytes');
+          app.exit(0);
+          return;
+        }
         await new Promise((r) => setTimeout(r, 1200));
         const text = await win.webContents.executeJavaScript('document.body.innerText.slice(0,300)');
         console.log('SMOKE TEXT:', JSON.stringify(text));
@@ -194,6 +241,22 @@ function registerIpc() {
     return readJson(res.filePaths[0]);
   });
 
+  /* ----- invoices ----- */
+  ipcMain.handle('invoice:fontCss', () => invoiceFontCss());
+
+  ipcMain.handle('invoice:pdf', async (_e, { html, defaultName }) => {
+    const res = await dialog.showSaveDialog(win, {
+      title: 'ذخیره فایل PDF فاکتور',
+      defaultPath: defaultName,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    const pdf = await htmlToPdf(html);
+    await fsp.writeFile(res.filePath, pdf);
+    return res.filePath;
+  });
+
+  ipcMain.handle('app:showFile', (_e, p) => shell.showItemInFolder(p));
   ipcMain.handle('app:openDataDir', () => shell.openPath(app.getPath('userData')));
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),

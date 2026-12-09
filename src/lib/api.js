@@ -66,6 +66,19 @@ const mock = {
   async importBackup() {
     return null;
   },
+  async invoiceFontCss() {
+    return '';
+  },
+  async invoicePdf({ html, defaultName }) {
+    // Browser preview only: open the invoice in a new tab so it can be printed to PDF.
+    const w = window.open('', '_blank');
+    if (w) {
+      w.document.write(html);
+      w.document.close();
+    }
+    return defaultName;
+  },
+  async showFile() {},
   async openDataDir() {},
   async info() {
     return { version: 'web', dataDir: 'localStorage', platform: 'web' };
