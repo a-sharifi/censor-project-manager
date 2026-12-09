@@ -83,6 +83,36 @@ export function makeDemo() {
   });
   inv2.payments = [{ id: uid(), amount: 250000, date: new Date(now - 35 * day).toISOString(), note: 'پیش‌پرداخت' }];
 
+  const workSessions = [
+    {
+      id: uid(),
+      projectId: projects[0].id,
+      fileId: null,
+      fileName: '',
+      startedAt: new Date(now - 2 * day).toISOString(),
+      endedAt: new Date(now - 2 * day + 2700000).toISOString(),
+      durationSec: 2700,
+    },
+    {
+      id: uid(),
+      projectId: projects[1].id,
+      fileId: null,
+      fileName: '',
+      startedAt: new Date(now - 14 * day).toISOString(),
+      endedAt: new Date(now - 14 * day + 5400000).toISOString(),
+      durationSec: 5400,
+    },
+    {
+      id: uid(),
+      projectId: projects[2].id,
+      fileId: null,
+      fileName: '',
+      startedAt: new Date(now - 42 * day).toISOString(),
+      endedAt: new Date(now - 42 * day + 3900000).toISOString(),
+      durationSec: 3900,
+    },
+  ];
+
   return {
     version: 1,
     settings: {
@@ -97,6 +127,7 @@ export function makeDemo() {
       invoiceSeq: 3,
     },
     invoices: [inv1, inv2],
+    workSessions,
     projects,
   };
 }

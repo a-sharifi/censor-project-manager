@@ -1,20 +1,20 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store.jsx';
-import { fileCost, invoicePaid, invoiceRemaining, invoiceStatus, metrics } from '../lib/calc.js';
+import { fileCost, invoicePaid, invoiceRemaining, invoiceStatus, metrics, projectWorkSec } from '../lib/calc.js';
 import { buildStats } from '../lib/stats.js';
 import {
   Badge, Button, Card, Confirm, DateField, Field, Icon, IconButton, Modal, NumberField, Progress, Ring, Segmented, Stat,
 } from '../components/ui.jsx';
 import { ProjectAvatar, StatusBadge, DeadlineBadge } from '../components/shared.jsx';
 import {
-  bytes, clock, fmtDate, fmtDateLong, fmtDateTime, hueOf, money, num, raw, relDays, sec, TOMAN,
+  bytes, clock, fmtDate, fmtDateLong, fmtDateTime, hueOf, longDur, money, num, raw, relDays, sec, TOMAN,
 } from '../lib/format.js';
 import { daysBetween } from '../lib/jalali.js';
 import { exportProjectCsv } from '../lib/exportCsv.js';
 import InvoiceModal from '../components/InvoiceModal.jsx';
 
 export default function ProjectPage({ id, go }) {
-  const { state, dispatch, toast } = useStore();
+  const { state, dispatch, toast, activeTimer, timerSec, startTimer, pauseTimer, resumeTimer, stopTimer } = useStore();
   const p = state.projects.find((x) => x.id === id);
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
@@ -88,6 +88,9 @@ export default function ProjectPage({ id, go }) {
 
   const update = (patch) => dispatch({ type: 'updateProject', id: p.id, patch });
   const finishedDays = p.finishedAt ? daysBetween(new Date(p.createdAt), new Date(p.finishedAt)) + 1 : daysBetween(new Date(p.createdAt), new Date()) + 1;
+  const workSec = projectWorkSec(p.id, state.workSessions);
+  const hourly = workSec > 0 && m.earned > 0 ? m.earned / (workSec / 3600) : 0;
+  const isTimerHere = activeTimer?.projectId === p.id;
 
   return (
     <div className="page">
@@ -117,6 +120,24 @@ export default function ProjectPage({ id, go }) {
           <Button icon="edit" onClick={() => setEditInfo(true)}>
             ویرایش
           </Button>
+          {isTimerHere ? (
+            <Button
+              variant="primary"
+              icon={activeTimer.running ? 'pause' : 'play'}
+              onClick={activeTimer.running ? pauseTimer : resumeTimer}
+            >
+              <bdi dir="ltr">{clock(timerSec)}</bdi> · {activeTimer.running ? 'توقف' : 'ادامه'}
+            </Button>
+          ) : (
+            <Button icon="play" onClick={() => startTimer(p)}>
+              شروع تایمر
+            </Button>
+          )}
+          {isTimerHere && (
+            <Button icon="check" onClick={() => stopTimer(true)}>
+              ثبت زمان
+            </Button>
+          )}
           <Button variant="primary" icon="receipt" onClick={() => setInvoiceOpen(true)}>
             صدور فاکتور
           </Button>
@@ -157,6 +178,18 @@ export default function ProjectPage({ id, go }) {
           <div className="bp-top">
             <b>{num(m.progress * 100, 1)}٪ انجام شده</b>
             <span className="muted">
+              {workSec > 0 && (
+                <>
+                  زمان کار ثبت‌شده: <b>{longDur(workSec)}</b>
+                  {hourly > 0 && (
+                    <>
+                      {' '}
+                      · درآمد واقعی: <b className="money-text">{money(hourly)} {TOMAN}/ساعت</b>
+                    </>
+                  )}
+                  {' · '}
+                </>
+              )}
               {pst?.etaDays != null && !m.isDone ? `پیش‌بینی پایان: ${fmtDateLong(pst.etaDate)} (${relDays(pst.etaDays)})` : m.isDone ? `تمام‌شده در ${fmtDateLong(p.finishedAt)}` : 'برای پیش‌بینی پایان، چند فایل را انجام‌شده علامت بزنید'}
             </span>
           </div>
@@ -282,6 +315,17 @@ export default function ProjectPage({ id, go }) {
                     <td className="muted">{f.doneAt ? fmtDateTime(f.doneAt) : '—'}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <div className="row-actions">
+                        <IconButton
+                          icon={activeTimer?.fileId === f.id && activeTimer?.running ? 'pause' : 'play'}
+                          title={activeTimer?.fileId === f.id && activeTimer?.running ? 'توقف تایمر' : 'شروع تایمر این فایل'}
+                          onClick={() => {
+                            if (activeTimer?.fileId === f.id) {
+                              activeTimer.running ? pauseTimer() : resumeTimer();
+                            } else {
+                              startTimer(p, f);
+                            }
+                          }}
+                        />
                         <IconButton icon="edit" title="ویرایش" onClick={() => setEditFile(f)} />
                         <IconButton
                           icon="trash"

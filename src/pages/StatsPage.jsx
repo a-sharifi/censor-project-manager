@@ -27,7 +27,7 @@ export default function StatsPage({ go }) {
   const [metric, setMetric] = useState('sec');
   const [monthMetric, setMonthMetric] = useState('cost');
   const projects = state.projects;
-  const s = useMemo(() => buildStats(projects, range), [projects, range]);
+  const s = useMemo(() => buildStats(projects, range, new Date(), state.workSessions), [projects, range, state.workSessions]);
 
   if (!projects.length) {
     return (
@@ -272,6 +272,49 @@ export default function StatsPage({ go }) {
           </div>
         </Card>
       </div>
+
+      {s.productivity.totalWorkSec > 0 && (
+        <Card title="بهره‌وری و درآمد ساعتی واقعی" icon="clock">
+          <div className="grid-stats" style={{ marginBottom: 18 }}>
+            <Stat
+              icon="clock"
+              tone="blue"
+              label="مجموع زمان کار ثبت‌شده"
+              value={num(s.productivity.totalWorkSec / 3600, 1)}
+              unit="ساعت"
+              sub={`${longDur(s.productivity.totalWorkSec)} · ${num(s.productivity.sessions)} جلسه`}
+            />
+            <Stat
+              icon="coin"
+              tone="green"
+              label="میانگین درآمد ساعتی واقعی"
+              value={money(s.productivity.avgHourlyIncome)}
+              unit={`${TOMAN} / ساعت`}
+              sub="بر اساس زمان‌های ثبت‌شده با تایمر"
+            />
+            <Stat
+              icon="trend"
+              tone="cyan"
+              label="سرعت انجام کار"
+              value={sec(s.productivity.avgSecPerHour)}
+              unit="ثانیه ویدیو / ساعت"
+              sub="میانگین خروجی در هر ساعت کار واقعی"
+            />
+          </div>
+          {s.productivity.timedRows.length > 0 && (
+            <HBars
+              hue={152}
+              items={s.productivity.timedRows.map((r) => ({
+                label: r.p.name,
+                value: r.hourlyIncome,
+                hue: hueOf(r.p.name),
+                display: `${money(r.hourlyIncome)} ${TOMAN}/ساعت`,
+                sub: `${longDur(r.workSec)} کار · ${sec(r.secPerHour)} ثانیه/ساعت · نرخ پروژه: ${money(r.ratePerMin)}/دقیقه`,
+              }))}
+            />
+          )}
+        </Card>
+      )}
 
       <div className="grid-2 eq">
         <Card title="مقایسه پروژه‌ها" icon="layers">

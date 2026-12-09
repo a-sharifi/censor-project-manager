@@ -258,9 +258,96 @@ function registerIpc() {
 
   ipcMain.handle('app:showFile', (_e, p) => shell.showItemInFolder(p));
   ipcMain.handle('app:openDataDir', () => shell.openPath(app.getPath('userData')));
+  ipcMain.handle('app:openUrl', (_e, url) => {
+    if (typeof url === 'string' && /^https:\/\//.test(url)) return shell.openExternal(url);
+    return false;
+  });
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),
     dataDir: app.getPath('userData'),
     platform: process.platform,
   }));
+
+  /* ----- auto-update check & download from GitHub Releases ----- */
+  const cmpVer = (a, b) => {
+    const pa = String(a).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i += 1) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    }
+    return 0;
+  };
+
+  ipcMain.handle('app:checkUpdate', async () => {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const res = await fetch('https://api.github.com/repos/a-sharifi/censor-project-manager/releases/latest', {
+        headers: { 'User-Agent': 'Roto-Manager-Updater', Accept: 'application/vnd.github+json' },
+        signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+      const rel = await res.json();
+      const current = app.getVersion();
+      const latest = String(rel.tag_name || '').replace(/^v/i, '');
+      const hasUpdate = !!latest && cmpVer(latest, current) > 0;
+      const assets = rel.assets || [];
+      let asset = null;
+      if (process.platform === 'win32') {
+        asset = assets.find((a) => /\.exe$/i.test(a.name)) || assets.find((a) => /\.zip$/i.test(a.name));
+      } else if (process.platform === 'linux') {
+        asset = process.env.APPIMAGE
+          ? assets.find((a) => /\.AppImage$/i.test(a.name)) || assets.find((a) => /\.deb$/i.test(a.name))
+          : assets.find((a) => /\.deb$/i.test(a.name)) || assets.find((a) => /\.AppImage$/i.test(a.name));
+      }
+      return {
+        ok: true,
+        current,
+        latest,
+        hasUpdate,
+        url: rel.html_url || 'https://github.com/a-sharifi/censor-project-manager/releases',
+        notes: rel.body || '',
+        asset: asset ? { name: asset.name, url: asset.browser_download_url, size: asset.size } : null,
+      };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
+  });
+
+  ipcMain.handle('app:downloadUpdate', async (e, { url, name }) => {
+    if (!url || !/^https:\/\/github\.com\//.test(url)) return { ok: false, error: 'Invalid URL' };
+    try {
+      const safeName = path.basename(name || 'roto-manager-update');
+      const dest = path.join(app.getPath('downloads'), safeName);
+      const res = await fetch(url, { headers: { 'User-Agent': 'Roto-Manager-Updater' } });
+      if (!res.ok || !res.body) return { ok: false, error: `HTTP ${res.status}` };
+      const total = Number(res.headers.get('content-length') || 0);
+      let received = 0;
+      const out = fs.createWriteStream(dest);
+      const reader = res.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        out.write(Buffer.from(value));
+        received += value.byteLength;
+        if (!e.sender.isDestroyed()) {
+          e.sender.send('update:progress', { received, total, pct: total ? received / total : 0 });
+        }
+      }
+      await new Promise((resolve, reject) => {
+        out.end(resolve);
+        out.on('error', reject);
+      });
+      if (/\.AppImage$/i.test(dest)) {
+        await fsp.chmod(dest, 0o755).catch(() => {});
+        shell.showItemInFolder(dest);
+      } else {
+        await shell.openPath(dest);
+      }
+      return { ok: true, path: dest };
+    } catch (err) {
+      return { ok: false, error: String(err.message || err) };
+    }
+  });
 }

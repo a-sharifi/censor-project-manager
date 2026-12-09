@@ -10,7 +10,7 @@ import ProjectPage from './pages/ProjectPage.jsx';
 import StatsPage from './pages/StatsPage.jsx';
 import FinancePage from './pages/FinancePage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
-import { hueOf, num } from './lib/format.js';
+import { hueOf, num, clock, raw } from './lib/format.js';
 
 const NAV = [
   { key: 'overview', label: 'نمای کلی', icon: 'dashboard' },
@@ -21,11 +21,38 @@ const NAV = [
 ];
 
 function Shell() {
-  const { state, dispatch, ready, toasts } = useStore();
+  const { state, dispatch, ready, toasts, activeTimer, timerSec, pauseTimer, resumeTimer, stopTimer } = useStore();
   const [route, setRoute] = useState({ page: 'overview', id: null });
   const [queue, setQueue] = useState([]); // paths waiting to be imported
   const [importOpen, setImportOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [update, setUpdate] = useState(null);
+  const [dlPct, setDlPct] = useState(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+
+  /* ---- auto-update check on startup ---- */
+  useEffect(() => {
+    if (!api.isElectron) return undefined;
+    const t = setTimeout(async () => {
+      const res = await api.checkUpdate();
+      if (res?.ok && res.hasUpdate) setUpdate(res);
+    }, 2500);
+    return () => clearTimeout(t);
+  }, []);
+
+  const installUpdate = async () => {
+    if (!update) return;
+    if (!update.asset) {
+      api.openUrl(update.url);
+      return;
+    }
+    setDlPct(0);
+    const off = api.onUpdateProgress((p) => setDlPct(Math.round((p.pct || 0) * 100)));
+    const res = await api.downloadUpdate({ url: update.asset.url, name: update.asset.name });
+    off();
+    setDlPct(null);
+    if (!res?.ok) api.openUrl(update.url);
+  };
 
   const go = useCallback((page, id = null) => {
     setRoute({ page, id });
@@ -142,6 +169,33 @@ function Shell() {
         )}
 
         <div className="side-footer">
+          {activeTimer && (
+            <div className={`timer-pill ${activeTimer.running ? 'running' : ''}`}>
+              <div className="timer-top">
+                <span className="timer-dot" />
+                <b className="timer-clock"><bdi dir="ltr">{clock(timerSec)}</bdi></b>
+                <div className="timer-btns">
+                  <button
+                    className="icon-btn"
+                    title={activeTimer.running ? 'توقف موقت' : 'ادامه'}
+                    onClick={activeTimer.running ? pauseTimer : resumeTimer}
+                  >
+                    <Icon name={activeTimer.running ? 'pause' : 'play'} size={14} />
+                  </button>
+                  <button className="icon-btn" title="ذخیره و پایان" onClick={() => stopTimer(true)}>
+                    <Icon name="check" size={14} />
+                  </button>
+                  <button className="icon-btn danger" title="انصراف" onClick={() => stopTimer(false)}>
+                    <Icon name="x" size={14} />
+                  </button>
+                </div>
+              </div>
+              <small className="ellipsis" dir="auto" title={activeTimer.fileName || activeTimer.projectName}>
+                {activeTimer.projectName}
+                {activeTimer.fileName ? ` · ${activeTimer.fileName}` : ''}
+              </small>
+            </div>
+          )}
           <button
             className="theme-toggle"
             onClick={() => dispatch({ type: 'settings', patch: { theme: state.settings.theme === 'dark' ? 'light' : 'dark' } })}
@@ -154,6 +208,28 @@ function Shell() {
       </aside>
 
       <main className="main">
+        {update && !updateDismissed && (
+          <div className="update-banner">
+            <div className="update-info">
+              <Icon name="sparkle" size={18} />
+              <span>
+                نسخه جدید <b><bdi dir="ltr">v{raw(update.latest)}</bdi></b> آماده است! (نسخه فعلی: <bdi dir="ltr">v{raw(update.current)}</bdi>)
+              </span>
+            </div>
+            <div className="update-actions">
+              <button className="btn btn-primary" disabled={dlPct !== null} onClick={installUpdate}>
+                <Icon name="download" size={15} />
+                {dlPct !== null ? `در حال دانلود ${num(dlPct)}٪…` : 'دانلود و نصب'}
+              </button>
+              <button className="btn" onClick={() => api.openUrl(update.url)}>
+                تغییرات
+              </button>
+              <button className="icon-btn" title="بستن" onClick={() => setUpdateDismissed(true)}>
+                <Icon name="x" size={15} />
+              </button>
+            </div>
+          </div>
+        )}
         {page === 'overview' && <OverviewPage go={go} openImport={openImport} />}
         {page === 'projects' && <ProjectsPage go={go} openImport={openImport} />}
         {page === 'project' && <ProjectPage key={route.id} id={route.id} go={go} />}

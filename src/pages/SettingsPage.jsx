@@ -3,7 +3,7 @@ import { useStore } from '../lib/store.jsx';
 import { api } from '../lib/api.js';
 import { Button, Card, Confirm, Field, Icon, NumberField, Segmented } from '../components/ui.jsx';
 import { PageHead } from './OverviewPage.jsx';
-import { TOMAN, fmtDateLong } from '../lib/format.js';
+import { TOMAN, raw } from '../lib/format.js';
 import { exportAllCsv } from '../lib/exportCsv.js';
 import { toJ, MONTHS } from '../lib/jalali.js';
 
@@ -13,6 +13,17 @@ export default function SettingsPage() {
   const [info, setInfo] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [restore, setRestore] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [upd, setUpd] = useState(null);
+
+  const checkNow = async () => {
+    setChecking(true);
+    const r = await api.checkUpdate();
+    setChecking(false);
+    setUpd(r);
+    if (!r?.ok) toast('اتصال به GitHub برقرار نشد', 'err');
+    else if (!r.hasUpdate) toast('برنامه به‌روز است');
+  };
 
   useEffect(() => {
     api.info().then(setInfo);
@@ -175,12 +186,31 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      <Card title="درباره" icon="info">
-        <p className="muted" style={{ lineHeight: 2 }}>
-          Roto Manager · نسخه {info?.version || '1.0.0'}
-          <br />
-          مدیریت پروژه، محاسبه درآمد و آمار برای تدوینگران. تمام اطلاعات فقط روی همین کامپیوتر ذخیره می‌شود.
-        </p>
+      <Card title="درباره و بروزرسانی" icon="info">
+        <div className="settings-row">
+          <div>
+            <b>Roto Manager · نسخه <bdi dir="ltr">{raw(info?.version || '1.4.0')}</bdi></b>
+            <p className="muted small">
+              مدیریت پروژه، محاسبه درآمد و آمار برای تدوینگران. تمام اطلاعات فقط روی همین کامپیوتر ذخیره می‌شود.
+            </p>
+            {upd?.ok && upd.hasUpdate && (
+              <p className="money-text small" style={{ marginTop: 6 }}>
+                نسخه جدید <bdi dir="ltr">v{raw(upd.latest)}</bdi> منتشر شده است!
+              </p>
+            )}
+          </div>
+          <div className="row-gap">
+            {upd?.ok && upd.hasUpdate ? (
+              <Button variant="primary" icon="download" onClick={() => api.openUrl(upd.url)}>
+                دریافت نسخه جدید
+              </Button>
+            ) : (
+              <Button icon="sparkle" disabled={checking} onClick={checkNow}>
+                {checking ? 'در حال بررسی…' : 'بررسی بروزرسانی'}
+              </Button>
+            )}
+          </div>
+        </div>
       </Card>
 
       <Confirm

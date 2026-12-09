@@ -48,6 +48,9 @@ const P = {
   hourglass: (<><path d="M5 22h14" /><path d="M5 2h14" /><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22" /><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2" /></>),
   receipt: (<><path d="M4 2v20l3-2 2.5 2L12 20l2.5 2L17 20l3 2V2l-3 2-2.5-2L12 4 9.5 2 7 4z" /><path d="M8 9h8" /><path d="M8 13h8" /><path d="M8 17h5" /></>),
   card: (<><rect x="2" y="5" width="20" height="14" rx="2.5" /><path d="M2 10h20" /><path d="M6 15h4" /></>),
+  play: (<polygon points="6 3 20 12 6 21 6 3" />),
+  pause: (<><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></>),
+  stop: (<rect x="5" y="5" width="14" height="14" rx="2" />),
 };
 
 export function Icon({ name, size = 18, className = '', stroke = 1.9 }) {

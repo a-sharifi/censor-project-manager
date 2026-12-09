@@ -16,7 +16,7 @@ const DEFAULT_SETTINGS = {
   invoiceSeq: 1,
 };
 
-const initialState = { version: 1, settings: DEFAULT_SETTINGS, projects: [], invoices: [] };
+const initialState = { version: 1, settings: DEFAULT_SETTINGS, projects: [], invoices: [], workSessions: [] };
 
 const now = () => new Date().toISOString();
 
@@ -139,6 +139,43 @@ function reducer(state, a) {
             : i,
         ),
       };
+    case 'addWorkSession': {
+      const s = a.session;
+      return {
+        ...state,
+        workSessions: [s, ...(state.workSessions || [])],
+        projects: s.fileId
+          ? state.projects.map((p) =>
+              p.id !== s.projectId
+                ? p
+                : {
+                    ...p,
+                    files: p.files.map((f) => (f.id === s.fileId ? { ...f, workSec: (f.workSec || 0) + s.durationSec } : f)),
+                  },
+            )
+          : state.projects,
+      };
+    }
+    case 'deleteWorkSession': {
+      const target = (state.workSessions || []).find((x) => x.id === a.id);
+      return {
+        ...state,
+        workSessions: (state.workSessions || []).filter((x) => x.id !== a.id),
+        projects:
+          target && target.fileId
+            ? state.projects.map((p) =>
+                p.id !== target.projectId
+                  ? p
+                  : {
+                      ...p,
+                      files: p.files.map((f) =>
+                        f.id === target.fileId ? { ...f, workSec: Math.max(0, (f.workSec || 0) - target.durationSec) } : f,
+                      ),
+                    },
+              )
+            : state.projects,
+      };
+    }
     case 'reset':
       return { ...initialState, settings: state.settings };
     default:
@@ -160,6 +197,7 @@ function normalize(d) {
           }),
         )
       : [],
+    workSessions: Array.isArray(d.workSessions) ? d.workSessions : [],
     projects: (d.projects || []).map((p) => ({
       payments: [],
       files: [],
@@ -219,9 +257,114 @@ export function StoreProvider({ children }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 6000 : 3200);
   }, []);
 
+  /* ----- live work timer ----- */
+  const [activeTimer, setActiveTimer] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('roto-active-timer') || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const [timerSec, setTimerSec] = useState(0);
+
+  const calcElapsed = useCallback((t) => {
+    if (!t) return 0;
+    return (t.elapsedSec || 0) + (t.running ? Math.max(0, Math.floor((Date.now() - t.startedAt) / 1000)) : 0);
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (activeTimer) localStorage.setItem('roto-active-timer', JSON.stringify(activeTimer));
+      else localStorage.removeItem('roto-active-timer');
+    } catch {}
+    setTimerSec(calcElapsed(activeTimer));
+    if (!activeTimer?.running) return undefined;
+    const iv = setInterval(() => setTimerSec(calcElapsed(activeTimer)), 1000);
+    return () => clearInterval(iv);
+  }, [activeTimer, calcElapsed]);
+
+  const stopTimer = useCallback(
+    (save = true) => {
+      if (!activeTimer) return;
+      const dur = calcElapsed(activeTimer);
+      if (save && dur >= 1) {
+        dispatch({
+          type: 'addWorkSession',
+          session: {
+            id: uid(),
+            projectId: activeTimer.projectId,
+            fileId: activeTimer.fileId || null,
+            fileName: activeTimer.fileName || '',
+            startedAt: new Date(activeTimer.firstStartedAt || Date.now() - dur * 1000).toISOString(),
+            endedAt: new Date().toISOString(),
+            durationSec: dur,
+          },
+        });
+        toast(`زمان کار ثبت شد (${Math.max(1, Math.round(dur / 60))} دقیقه)`);
+      }
+      setActiveTimer(null);
+    },
+    [activeTimer, calcElapsed, toast],
+  );
+
+  const startTimer = useCallback(
+    (project, file = null) => {
+      if (activeTimer) {
+        const dur = calcElapsed(activeTimer);
+        if (dur >= 5) {
+          dispatch({
+            type: 'addWorkSession',
+            session: {
+              id: uid(),
+              projectId: activeTimer.projectId,
+              fileId: activeTimer.fileId || null,
+              fileName: activeTimer.fileName || '',
+              startedAt: new Date(activeTimer.firstStartedAt || Date.now() - dur * 1000).toISOString(),
+              endedAt: new Date().toISOString(),
+              durationSec: dur,
+            },
+          });
+        }
+      }
+      const ts = Date.now();
+      setActiveTimer({
+        projectId: project.id,
+        projectName: project.name,
+        fileId: file?.id || null,
+        fileName: file?.name || '',
+        firstStartedAt: ts,
+        startedAt: ts,
+        elapsedSec: 0,
+        running: true,
+      });
+    },
+    [activeTimer, calcElapsed],
+  );
+
+  const pauseTimer = useCallback(() => {
+    setActiveTimer((t) => (t && t.running ? { ...t, elapsedSec: calcElapsed(t), running: false } : t));
+  }, [calcElapsed]);
+
+  const resumeTimer = useCallback(() => {
+    setActiveTimer((t) => (t && !t.running ? { ...t, startedAt: Date.now(), running: true } : t));
+  }, []);
+
   const value = useMemo(
-    () => ({ state, dispatch, ready, toast, toasts, replaceAll: (d) => dispatch({ type: 'load', data: normalize(d) }) }),
-    [state, ready, toast, toasts],
+    () => ({
+      state,
+      dispatch,
+      ready,
+      toast,
+      toasts,
+      replaceAll: (d) => dispatch({ type: 'load', data: normalize(d) }),
+      activeTimer,
+      timerSec,
+      startTimer,
+      pauseTimer,
+      resumeTimer,
+      stopTimer,
+    }),
+    [state, ready, toast, toasts, activeTimer, timerSec, startTimer, pauseTimer, resumeTimer, stopTimer],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

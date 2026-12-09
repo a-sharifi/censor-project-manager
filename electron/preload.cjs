@@ -24,5 +24,13 @@ contextBridge.exposeInMainWorld('roto', {
   invoicePdf: (opts) => ipcRenderer.invoke('invoice:pdf', opts),
   showFile: (p) => ipcRenderer.invoke('app:showFile', p),
   openDataDir: () => ipcRenderer.invoke('app:openDataDir'),
+  openUrl: (url) => ipcRenderer.invoke('app:openUrl', url),
   info: () => ipcRenderer.invoke('app:info'),
+  checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
+  downloadUpdate: (opts) => ipcRenderer.invoke('app:downloadUpdate', opts),
+  onUpdateProgress: (cb) => {
+    const h = (_e, p) => cb(p);
+    ipcRenderer.on('update:progress', h);
+    return () => ipcRenderer.removeListener('update:progress', h);
+  },
 });

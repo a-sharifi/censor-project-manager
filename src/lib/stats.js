@@ -57,7 +57,7 @@ function streaks(dayKeys, today) {
   return { longest, current: cur };
 }
 
-export function buildStats(projects, rangeKey = '30', now = new Date()) {
+export function buildStats(projects, rangeKey = '30', now = new Date(), workSessions = []) {
   const today = startOfDay(now);
   const events = collectEvents(projects);
   const range = RANGES.find((r) => r.key === rangeKey) || RANGES[1];
@@ -186,6 +186,9 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
     const recentPace = recentSec / recentWindow;
     const usePace = recentPace > 0 ? recentPace : pace;
     const etaDays = !m.isDone && m.remainSec > 0 && usePace > 0 ? Math.ceil(m.remainSec / usePace) : null;
+    const workSec = workSessions.reduce((s, w) => (w.projectId === p.id ? s + (w.durationSec || 0) : s), 0);
+    const hourlyIncome = workSec > 0 && m.earned > 0 ? m.earned / (workSec / 3600) : 0;
+    const secPerHour = workSec > 0 && m.doneSec > 0 ? m.doneSec / (workSec / 3600) : 0;
     return {
       p,
       m,
@@ -197,6 +200,9 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
       etaDate: etaDays != null ? addDays(today, etaDays) : null,
       deadlineDays: p.deadline && !m.isDone ? daysBetween(today, new Date(p.deadline)) : null,
       ratePerMin: p.rate || 0,
+      workSec,
+      hourlyIncome,
+      secPerHour,
     };
   });
 
@@ -296,6 +302,20 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
   const todayAgg = byDay.get(todayKey) || { sec: 0, frames: 0, cost: 0, files: 0 };
   const intake = monthly;
 
+  /* ----- work time & effective hourly income ----- */
+  const timedRows = rows.filter((r) => r.workSec > 0);
+  const totalWorkSec = workSessions.reduce((s, w) => s + (w.durationSec || 0), 0);
+  const timedWorkSec = timedRows.reduce((s, r) => s + r.workSec, 0);
+  const timedEarned = timedRows.reduce((s, r) => s + r.m.earned, 0);
+  const timedDoneSec = timedRows.reduce((s, r) => s + r.m.doneSec, 0);
+  const productivity = {
+    sessions: workSessions.length,
+    totalWorkSec,
+    avgHourlyIncome: timedWorkSec > 0 ? timedEarned / (timedWorkSec / 3600) : 0,
+    avgSecPerHour: timedWorkSec > 0 ? timedDoneSec / (timedWorkSec / 3600) : 0,
+    timedRows: [...timedRows].sort((a, b) => b.hourlyIncome - a.hourlyIncome),
+  };
+
   return {
     range,
     start,
@@ -316,6 +336,7 @@ export function buildStats(projects, rangeKey = '30', now = new Date()) {
     recent,
     today: todayAgg,
     intake,
+    productivity,
     monthLabel: (idx) => {
       const jm = (idx % 12) + 1;
       return MONTHS[jm - 1];

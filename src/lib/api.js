@@ -80,9 +80,19 @@ const mock = {
   },
   async showFile() {},
   async openDataDir() {},
+  async openUrl(url) {
+    if (url) window.open(url, '_blank');
+  },
   async info() {
     return { version: 'web', dataDir: 'localStorage', platform: 'web' };
   },
+  async checkUpdate() {
+    return { ok: true, current: '1.4.0', latest: '1.4.0', hasUpdate: false };
+  },
+  async downloadUpdate() {
+    return { ok: false, error: 'Desktop app only' };
+  },
+  onUpdateProgress: () => () => {},
 };
 
 export const api = typeof window !== 'undefined' && window.roto ? window.roto : mock;

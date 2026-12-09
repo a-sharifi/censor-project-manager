@@ -114,5 +114,8 @@ export function overall(projects, invoices = []) {
   return o;
 }
 
+export const projectWorkSec = (projectId, workSessions = []) =>
+  workSessions.reduce((s, w) => (w.projectId === projectId ? s + (w.durationSec || 0) : s), 0);
+
 export const uid = () =>
   (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
