@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { api } from './api.js';
-import { uid } from './calc.js';
+import { invoicePaid, invoiceRemaining, invoiceStatus, uid } from './calc.js';
 import { setDigits } from './format.js';
 
 const DEFAULT_SETTINGS = {
@@ -34,6 +34,13 @@ const mapProject = (state, id, fn) => ({
   ...state,
   projects: state.projects.map((p) => (p.id === id ? syncFinish(fn(p)) : p)),
 });
+
+function syncInvoice(inv) {
+  const paid = invoicePaid(inv);
+  const payable = invoiceRemaining(inv);
+  const status = invoiceStatus(inv);
+  return { ...inv, paid, payable, status };
+}
 
 function reducer(state, a) {
   switch (a.type) {
@@ -108,12 +115,30 @@ function reducer(state, a) {
       return {
         ...state,
         settings: { ...state.settings, invoiceSeq: (state.settings.invoiceSeq || 1) + 1 },
-        invoices: [a.invoice, ...state.invoices],
+        invoices: [syncInvoice({ payments: [], ...a.invoice }), ...state.invoices],
       };
     case 'updateInvoice':
-      return { ...state, invoices: state.invoices.map((i) => (i.id === a.id ? { ...i, ...a.patch } : i)) };
+      return { ...state, invoices: state.invoices.map((i) => (i.id === a.id ? syncInvoice({ ...i, ...a.patch }) : i)) };
     case 'deleteInvoice':
       return { ...state, invoices: state.invoices.filter((i) => i.id !== a.id) };
+    case 'addInvoicePayment':
+      return {
+        ...state,
+        invoices: state.invoices.map((i) =>
+          i.id === a.invoiceId
+            ? syncInvoice({ ...i, payments: [...(i.payments || []), { id: uid(), amount: a.amount, date: a.date || now(), note: a.note || '' }] })
+            : i,
+        ),
+      };
+    case 'deleteInvoicePayment':
+      return {
+        ...state,
+        invoices: state.invoices.map((i) =>
+          i.id === a.invoiceId
+            ? syncInvoice({ ...i, payments: (i.payments || []).filter((x) => x.id !== a.paymentId) })
+            : i,
+        ),
+      };
     case 'reset':
       return { ...initialState, settings: state.settings };
     default:
@@ -126,7 +151,15 @@ function normalize(d) {
   return {
     version: 1,
     settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) },
-    invoices: Array.isArray(d.invoices) ? d.invoices : [],
+    invoices: Array.isArray(d.invoices)
+      ? d.invoices.map((i) =>
+          syncInvoice({
+            payments: [],
+            projectIds: Array.isArray(i.projectIds) ? i.projectIds : i.projectId ? [i.projectId] : [],
+            ...i,
+          }),
+        )
+      : [],
     projects: (d.projects || []).map((p) => ({
       payments: [],
       files: [],

@@ -1,13 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store.jsx';
-import { fileCost, metrics } from '../lib/calc.js';
+import { fileCost, invoicePaid, invoiceRemaining, invoiceStatus, metrics } from '../lib/calc.js';
 import { buildStats } from '../lib/stats.js';
 import {
   Badge, Button, Card, Confirm, DateField, Field, Icon, IconButton, Modal, NumberField, Progress, Ring, Segmented, Stat,
 } from '../components/ui.jsx';
 import { ProjectAvatar, StatusBadge, DeadlineBadge } from '../components/shared.jsx';
 import {
-  bytes, clock, fmtDate, fmtDateLong, fmtDateTime, hueOf, longDur, money, num, relDays, sec, TOMAN, getDigits, fmtTime,
+  bytes, clock, fmtDate, fmtDateLong, fmtDateTime, hueOf, money, num, raw, relDays, sec, TOMAN,
 } from '../lib/format.js';
 import { daysBetween } from '../lib/jalali.js';
 import { exportProjectCsv } from '../lib/exportCsv.js';
@@ -316,7 +316,7 @@ export default function ProjectPage({ id, go }) {
 
         <div className="side-col">
           <InfoCard p={p} m={m} update={update} />
-          <PaymentsCard p={p} m={m} />
+          <ProjectInvoicesCard p={p} onIssue={() => setInvoiceOpen(true)} go={go} />
         </div>
       </div>
 
@@ -383,64 +383,58 @@ function InfoCard({ p, m, update }) {
   );
 }
 
-function PaymentsCard({ p, m }) {
-  const { dispatch, toast } = useStore();
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(new Date().toISOString());
-  const [note, setNote] = useState('');
-  const add = () => {
-    if (!amount) return;
-    dispatch({ type: 'addPayment', id: p.id, amount: Number(amount), date, note });
-    setAmount('');
-    setNote('');
-    toast('پرداخت ثبت شد');
-  };
-  const pays = [...(p.payments || [])].sort((a, b) => new Date(b.date) - new Date(a.date));
+function ProjectInvoicesCard({ p, onIssue, go }) {
+  const { state } = useStore();
+  const list = state.invoices.filter((i) => i.projectId === p.id || (i.projectIds || []).includes(p.id));
+  const invoiced = list.reduce(
+    (s, i) => s + (i.lines || []).filter((l) => !l.projectId || l.projectId === p.id).reduce((x, l) => x + (l.amount || 0), 0),
+    0,
+  );
   return (
-    <Card title="پرداخت‌ها" icon="wallet">
-      <div className="pay-sum">
+    <Card
+      title="فاکتورهای این پروژه"
+      icon="receipt"
+      actions={
+        <Button icon="plus" onClick={onIssue}>
+          صدور فاکتور
+        </Button>
+      }
+    >
+      <div className="pay-sum" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <div>
-          <span>کسب‌شده</span>
-          <b className="money-text">{money(m.earned)}</b>
+          <span>تعداد فاکتور</span>
+          <b>{num(list.length)}</b>
         </div>
         <div>
-          <span>دریافت‌شده</span>
-          <b>{money(m.received)}</b>
-        </div>
-        <div>
-          <span>{m.outstanding >= 0 ? 'طلب' : 'پیش‌دریافت'}</span>
-          <b className={m.outstanding > 0 ? 'amber-text' : 'cyan-text'}>{money(Math.abs(m.outstanding))}</b>
+          <span>مبلغ فاکتور شده</span>
+          <b className="money-text">{money(invoiced)}</b>
         </div>
       </div>
-      <div className="pay-form">
-        <NumberField value={amount} onChange={setAmount} placeholder="مبلغ دریافتی" suffix={TOMAN} />
-        <div className="pay-row">
-          <DateField value={date} onChange={(v) => v && setDate(v)} />
-          <input className="input" placeholder="توضیح (اختیاری)" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-        <div className="pay-row">
-          {m.outstanding > 0 && (
-            <Button onClick={() => setAmount(Math.round(m.outstanding))}>کل طلب ({money(m.outstanding)})</Button>
-          )}
-          <Button variant="primary" icon="plus" disabled={!amount} onClick={add}>
-            ثبت پرداخت
-          </Button>
-        </div>
-      </div>
-      {pays.length > 0 && (
+      {list.length === 0 ? (
+        <p className="muted small">هنوز فاکتوری برای این پروژه صادر نشده است. پرداخت‌ها از بخش «مالی و فاکتور» روی هر فاکتور ثبت می‌شوند.</p>
+      ) : (
         <ul className="pay-list">
-          {pays.map((x) => (
-            <li key={x.id}>
-              <div>
-                <b className="money-text">{money(x.amount)}</b> <small className="muted">{TOMAN}</small>
-                <small className="muted block">
-                  {fmtDate(x.date)}
-                  {x.note ? ` · ${x.note}` : ''}
-                </small>
-              </div>
-              <IconButton icon="trash" danger title="حذف" onClick={() => dispatch({ type: 'deletePayment', id: p.id, paymentId: x.id })} />
-            </li>
-          ))}
+          {list.map((inv) => {
+            const paid = invoicePaid(inv);
+            const rem = invoiceRemaining(inv);
+            const st = invoiceStatus(inv);
+            return (
+              <li key={inv.id} className="clickable" onClick={() => go('finance')}>
+                <div>
+                  <b>فاکتور <bdi dir="ltr">{raw(inv.number)}</bdi></b>
+                  <small className="muted block">
+                    {fmtDate(inv.issuedAt)} · {money(inv.total)} {TOMAN}
+                  </small>
+                  <small className={rem > 0 ? 'amber-text block' : 'money-text block'}>
+                    {st === 'paid' ? 'تسویه‌شده' : `پرداخت‌شده: ${money(paid)} · مانده: ${money(rem)}`}
+                  </small>
+                </div>
+                <Badge tone={st === 'paid' ? 'green' : st === 'partial' ? 'cyan' : 'amber'}>
+                  {st === 'paid' ? 'تسویه' : st === 'partial' ? 'جزئی' : 'باز'}
+                </Badge>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

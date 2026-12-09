@@ -220,7 +220,7 @@ export function Modal({ open, onClose, title, children, footer, width = 560, ico
   if (!open) return null;
   return createPortal(
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className="modal" style={{ width }} role="dialog" aria-modal="true">
+      <div className="modal" style={{ width: `min(${width}px, calc(100vw - 48px))` }} role="dialog" aria-modal="true">
         <header className="modal-head">
           <h2>
             {icon && <Icon name={icon} size={20} />}

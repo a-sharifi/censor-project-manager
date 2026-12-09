@@ -1,4 +1,4 @@
-import { fileCost } from './calc.js';
+import { fileCost, invoicePaid } from './calc.js';
 import { startOfDay, toJ } from './jalali.js';
 import { clock, fmtDateLong, longDur, money, num, raw, sec, TOMAN } from './format.js';
 
@@ -22,11 +22,16 @@ const endOfDay = (d) => {
 /** file ids already included in earlier invoices of this project */
 export function invoicedFileIds(invoices, projectId) {
   const set = new Set();
-  for (const inv of invoices) if (inv.projectId === projectId) for (const l of inv.lines || []) set.add(l.fileId);
+  for (const inv of invoices) {
+    const matchesInv = inv.projectId === projectId || (inv.projectIds || []).includes(projectId);
+    for (const l of inv.lines || []) {
+      if (l.projectId ? l.projectId === projectId : matchesInv) set.add(l.fileId);
+    }
+  }
   return set;
 }
 
-/** Done files that fall inside the chosen period (and optionally not invoiced yet). */
+/** Done files of a project that fall inside the chosen period (and optionally not invoiced yet). */
 export function pickFiles(project, invoices, { from, to, onlyNew }) {
   const used = onlyNew ? invoicedFileIds(invoices, project.id) : new Set();
   const a = from ? startOfDay(from) : null;
@@ -49,47 +54,56 @@ export function nextInvoiceNumber(settings, at = new Date()) {
   return `${jy}-${seq}`;
 }
 
-/** default for "already paid": project payments not yet absorbed by earlier invoices */
-export function defaultPrepaid(project, invoices, total) {
-  const received = (project.payments || []).reduce((s, p) => s + (p.amount || 0), 0);
-  const prior = invoices.filter((i) => i.projectId === project.id).reduce((s, i) => s + (i.total || 0), 0);
-  return Math.max(0, Math.min(total, Math.round(received - prior)));
-}
-
-export function buildInvoice(project, files, opts) {
-  const lines = files.map((f) => ({
+/**
+ * Build an invoice from one or multiple selected projects.
+ * @param {Array} selectedProjects
+ * @param {Array<{project: object, file: object}>} items
+ */
+export function buildInvoice(selectedProjects, items, opts) {
+  const projs = Array.isArray(selectedProjects) ? selectedProjects : selectedProjects ? [selectedProjects] : [];
+  const normItems = items.map((x) => (x.file ? x : { project: projs[0], file: x }));
+  const lines = normItems.map(({ project: p, file: f }) => ({
     fileId: f.id,
+    projectId: p.id,
+    projectName: p.name,
+    rate: p.rate || 0,
     name: f.name,
     folder: f.folder || '',
     durationSec: f.durationSec || 0,
     frames: f.frames || 0,
-    amount: Math.round(fileCost(f, project.rate)),
+    amount: fileCost(f, p.rate),
   }));
   const amount = lines.reduce((s, l) => s + l.amount, 0);
   const discount = Math.min(amount, Math.max(0, Number(opts.discount) || 0));
   const total = amount - discount;
-  const prepaid = Math.min(total, Math.max(0, Number(opts.prepaid) || 0));
+  const rates = new Set(projs.map((p) => p.rate || 0));
+  const commonRate = rates.size === 1 ? [...rates][0] : null;
+  const clients = [...new Set(projs.map((p) => (p.client || '').trim()).filter(Boolean))];
   return {
     id: opts.id,
     number: opts.number,
-    projectId: project.id,
-    projectName: project.name,
-    client: opts.client ?? project.client ?? '',
-    rate: project.rate || 0,
+    projectId: projs[0]?.id || '',
+    projectIds: projs.map((p) => p.id),
+    projectName: projs.map((p) => p.name).join('، '),
+    projectNames: projs.map((p) => p.name),
+    client: opts.client ?? clients.join('، ') ?? '',
+    rate: commonRate,
     issuedAt: opts.issuedAt || new Date().toISOString(),
     from: opts.from || null,
     to: opts.to || null,
     detailed: !!opts.detailed,
     note: opts.note || '',
     status: opts.status || 'issued',
+    payments: opts.payments || [],
     lines,
     sec: lines.reduce((s, l) => s + l.durationSec, 0),
     frames: lines.reduce((s, l) => s + l.frames, 0),
     amount,
     discount,
     total,
-    prepaid,
-    payable: total - prepaid,
+    prepaid: 0,
+    paid: 0,
+    payable: total,
   };
 }
 
@@ -101,26 +115,57 @@ export function invoiceHtml(inv, settings, fontCss = '') {
       ? `${inv.from ? fmtDateLong(inv.from) : 'ابتدا'} تا ${inv.to ? fmtDateLong(inv.to) : 'امروز'}`
       : 'همه کارهای انجام‌شده';
   const hasFrames = inv.frames > 0;
+  const multiProject = (inv.projectIds?.length || 1) > 1;
+  const paid = invoicePaid(inv);
+  const payable = Math.max(0, (inv.total || 0) - paid);
+
+  // group lines by project for summary mode
+  const byProject = [];
+  const pMap = new Map();
+  for (const l of inv.lines || []) {
+    const pid = l.projectId || inv.projectId || 'default';
+    const pname = l.projectName || inv.projectName || '';
+    let g = pMap.get(pid);
+    if (!g) {
+      g = { pid, name: pname, count: 0, sec: 0, frames: 0, amount: 0 };
+      pMap.set(pid, g);
+      byProject.push(g);
+    }
+    g.count += 1;
+    g.sec += l.durationSec || 0;
+    g.frames += l.frames || 0;
+    g.amount += l.amount || 0;
+  }
 
   const rows = inv.detailed
     ? inv.lines
         .map(
           (l, i) => `<tr>
         <td class="c-n">${num(i + 1)}</td>
-        <td class="c-name"><bdi dir="ltr">${l.folder ? esc(l.folder) + '/' : ''}${esc(l.name)}</bdi></td>
+        <td class="c-name">${multiProject && l.projectName ? `<span class="ptag"><bdi dir="auto">${esc(l.projectName)}</bdi></span> ` : ''}<bdi dir="ltr">${l.folder ? esc(l.folder) + '/' : ''}${esc(l.name)}</bdi></td>
         <td>${sec(l.durationSec)}</td>
         ${hasFrames ? `<td>${l.frames ? num(l.frames) : '—'}</td>` : ''}
         <td class="c-amt">${money(l.amount)}</td>
       </tr>`,
         )
         .join('')
-    : `<tr>
-        <td class="c-n">${num(1)}</td>
-        <td class="c-name">تدوین و روتو پروژه «<bdi dir="auto">${esc(inv.projectName)}</bdi>»<br/><span class="sub">${num(inv.lines.length)} فایل · ${esc(longDur(inv.sec))}</span></td>
-        <td>${sec(inv.sec)}</td>
-        ${hasFrames ? `<td>${num(inv.frames)}</td>` : ''}
-        <td class="c-amt">${money(inv.amount)}</td>
-      </tr>`;
+    : byProject
+        .map(
+          (g, i) => `<tr>
+        <td class="c-n">${num(i + 1)}</td>
+        <td class="c-name">تدوین و روتو پروژه «<bdi dir="auto">${esc(g.name)}</bdi>»<br/><span class="sub">${num(g.count)} فایل · ${esc(longDur(g.sec))}</span></td>
+        <td>${sec(g.sec)}</td>
+        ${hasFrames ? `<td>${num(g.frames)}</td>` : ''}
+        <td class="c-amt">${money(g.amount)}</td>
+      </tr>`,
+        )
+        .join('');
+
+  const tileCols = (hasFrames ? 3 : 2) + (inv.rate != null ? 1 : 0);
+  const projectDisplay =
+    (inv.projectNames?.length || 0) > 1
+      ? inv.projectNames.map((n) => `<bdi dir="auto">${esc(n)}</bdi>`).join('، ')
+      : `<bdi dir="auto">${esc(inv.projectName)}</bdi>`;
 
   const css = `
 ${fontCss}
@@ -142,11 +187,11 @@ bdi { unicode-bidi: isolate; }
 .title h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.3px; line-height: 1.2; }
 .title div { font-size: 12px; opacity: .92; margin-top: 4px; }
 .title .no { display: inline-block; margin-top: 8px; background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.4); border-radius: 20px; padding: 2px 14px; font-weight: 700; font-size: 12.5px; }
-.meta { display: grid; grid-template-columns: 1.1fr 1.4fr 1.5fr; gap: 12px; margin-top: 16px; }
+.meta { display: grid; grid-template-columns: 1.1fr 1.5fr 1.4fr; gap: 12px; margin-top: 16px; }
 .box { border: 1px solid #e6e3f7; border-radius: 14px; padding: 11px 15px; background: #fbfaff; min-width: 0; }
 .box small { display: block; color: #8a85ad; font-size: 10.5px; font-weight: 600; margin-bottom: 1px; }
 .box b { font-size: 13px; font-weight: 700; word-break: break-word; }
-.tiles { display: grid; grid-template-columns: repeat(${hasFrames ? 4 : 3}, 1fr); gap: 12px; margin-top: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(${tileCols}, 1fr); gap: 12px; margin-top: 12px; }
 .tile { border-radius: 14px; padding: 10px 15px; background: linear-gradient(160deg, #f1edff, #f8f7ff); border: 1px solid #e4defa; }
 .tile small { display: block; color: #7a74a6; font-size: 10.5px; font-weight: 600; }
 .tile b { font-size: 17px; font-weight: 800; color: #3b2fb0; }
@@ -161,6 +206,7 @@ tbody tr:nth-child(even) td { background: #fbfbff; }
 .c-n { width: 34px; color: #9a96ba; }
 .c-name { width: 100%; text-align: right; }
 .c-name bdi { font-weight: 600; }
+.ptag { display: inline-block; background: #ede9fe; color: #4f46e5; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 6px; margin-inline-end: 4px; }
 td:not(.c-name):not(.c-n), th:not(:nth-child(2)):not(:first-child) { white-space: nowrap; }
 .c-amt { font-weight: 800; color: #1c1a33; text-align: left; }
 th:last-child { text-align: left; }
@@ -191,14 +237,14 @@ th:last-child { text-align: left; }
 </div>
 <div class="meta">
   <div class="box"><small>صورت‌حساب برای</small><b>${esc(inv.client) || '—'}</b></div>
-  <div class="box"><small>پروژه</small><b><bdi dir="auto">${esc(inv.projectName)}</bdi></b></div>
+  <div class="box"><small>${multiProject ? 'پروژه‌ها' : 'پروژه'}</small><b>${projectDisplay}</b></div>
   <div class="box"><small>بازه کار</small><b>${period}</b></div>
 </div>
 <div class="tiles">
   <div class="tile"><small>تعداد فایل</small><b>${num(inv.lines.length)}</b></div>
   <div class="tile"><small>مجموع مدت</small><b>${sec(inv.sec)}</b><i>ثانیه · <bdi dir="ltr">${clock(inv.sec)}</bdi></i></div>
   ${hasFrames ? `<div class="tile"><small>مجموع فریم</small><b>${num(inv.frames)}</b></div>` : ''}
-  <div class="tile"><small>نرخ هر دقیقه</small><b>${money(inv.rate)}</b><i>${TOMAN}</i></div>
+  ${inv.rate != null ? `<div class="tile"><small>نرخ هر دقیقه</small><b>${money(inv.rate)}</b><i>${TOMAN}</i></div>` : ''}
 </div>
 <table>
   <thead><tr><th>#</th><th>${inv.detailed ? 'شرح فایل' : 'شرح خدمت'}</th><th>مدت (ثانیه)</th>${hasFrames ? '<th>فریم</th>' : ''}<th>مبلغ (${TOMAN})</th></tr></thead>
@@ -214,8 +260,8 @@ th:last-child { text-align: left; }
     <div class="r"><span>جمع کل</span><b>${money(inv.amount)} ${TOMAN}</b></div>
     ${inv.discount > 0 ? `<div class="r neg"><span>تخفیف</span><b>− ${money(inv.discount)} ${TOMAN}</b></div>` : ''}
     ${inv.discount > 0 ? `<div class="r"><span>مبلغ فاکتور</span><b>${money(inv.total)} ${TOMAN}</b></div>` : ''}
-    ${inv.prepaid > 0 ? `<div class="r neg"><span>پرداخت شده</span><b>− ${money(inv.prepaid)} ${TOMAN}</b></div>` : ''}
-    <div class="grand"><span>مبلغ قابل پرداخت</span><b>${money(inv.payable)}<i>${TOMAN}</i></b></div>
+    ${paid > 0 ? `<div class="r neg"><span>پرداخت شده</span><b>− ${money(paid)} ${TOMAN}</b></div>` : ''}
+    <div class="grand"><span>مبلغ قابل پرداخت</span><b>${money(payable)}<i>${TOMAN}</i></b></div>
   </div>
 </div>
 <div class="foot">${esc(biz)} · فاکتور <bdi dir="ltr">${raw(esc(inv.number))}</bdi></div>

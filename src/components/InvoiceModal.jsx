@@ -2,24 +2,21 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, DateField, Field, Icon, Modal, NumberField } from './ui.jsx';
 import { api } from '../lib/api.js';
 import { useStore } from '../lib/store.jsx';
-import { metrics, uid } from '../lib/calc.js';
-import { buildInvoice, defaultPrepaid, invoiceHtml, nextInvoiceNumber, pickFiles, invoicedFileIds } from '../lib/invoice.js';
-import { money, num, raw, sec, TOMAN } from '../lib/format.js';
+import { uid } from '../lib/calc.js';
+import { buildInvoice, invoiceHtml, nextInvoiceNumber, pickFiles, invoicedFileIds } from '../lib/invoice.js';
+import { hueOf, money, num, raw, sec, TOMAN } from '../lib/format.js';
 
-/** Create an invoice for the done files of a project in a chosen period, preview it and export a PDF. */
+/** Create an invoice for the done files of one or more projects in a chosen period, preview it and export a PDF. */
 export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
   const { state, dispatch, toast } = useStore();
   const { projects, invoices, settings } = state;
-  const [pid, setPid] = useState(projectId || projects[0]?.id || '');
-  const project = projects.find((p) => p.id === pid);
+  const [selectedIds, setSelectedIds] = useState([]);
 
   const [from, setFrom] = useState(null);
   const [to, setTo] = useState(null);
   const [onlyNew, setOnlyNew] = useState(true);
   const [detailed, setDetailed] = useState(true);
   const [discount, setDiscount] = useState('');
-  const [prepaid, setPrepaid] = useState('');
-  const [prepaidTouched, setPrepaidTouched] = useState(false);
   const [client, setClient] = useState('');
   const [note, setNote] = useState('');
   const [issuedAt, setIssuedAt] = useState(new Date().toISOString());
@@ -30,43 +27,44 @@ export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
     api.invoiceFontCss().then(setFontCss);
   }, []);
 
-  // reset the form when another project is chosen / modal reopens
+  // reset form when modal opens
   useEffect(() => {
     if (!open) return;
-    const id = projectId || projects[0]?.id || '';
-    setPid(id);
+    const init = projectId ? [projectId] : projects[0]?.id ? [projects[0].id] : [];
+    setSelectedIds(init);
     setFrom(null);
     setTo(null);
     setOnlyNew(true);
     setDetailed(true);
     setDiscount('');
     setNote('');
-    setPrepaidTouched(false);
     setIssuedAt(new Date().toISOString());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, projectId]);
 
+  const selectedProjects = useMemo(
+    () => projects.filter((p) => selectedIds.includes(p.id)),
+    [projects, selectedIds],
+  );
+
+  // auto-populate client name from selected projects
   useEffect(() => {
-    setClient(project?.client || '');
-    setPrepaidTouched(false);
-  }, [pid]); // eslint-disable-line react-hooks/exhaustive-deps
+    const clients = [...new Set(selectedProjects.map((p) => (p.client || '').trim()).filter(Boolean))];
+    setClient(clients.join('، '));
+  }, [selectedIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const files = useMemo(
-    () => (project ? pickFiles(project, invoices, { from, to, onlyNew }) : []),
-    [project, invoices, from, to, onlyNew],
-  );
-
-  const rawAmount = useMemo(() => (project ? buildInvoice(project, files, {}).amount : 0), [project, files]);
-  const suggestedPrepaid = useMemo(
-    () => (project ? defaultPrepaid(project, invoices, Math.max(0, rawAmount - (Number(discount) || 0))) : 0),
-    [project, invoices, rawAmount, discount],
-  );
-  const prepaidValue = prepaidTouched ? prepaid : suggestedPrepaid;
+  const items = useMemo(() => {
+    const out = [];
+    for (const p of selectedProjects) {
+      for (const f of pickFiles(p, invoices, { from, to, onlyNew })) out.push({ project: p, file: f });
+    }
+    return out;
+  }, [selectedProjects, invoices, from, to, onlyNew]);
 
   const number = nextInvoiceNumber(settings, new Date(issuedAt));
   const inv = useMemo(() => {
-    if (!project) return null;
-    return buildInvoice(project, files, {
+    if (!selectedProjects.length) return null;
+    return buildInvoice(selectedProjects, items, {
       number,
       client,
       issuedAt,
@@ -75,16 +73,28 @@ export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
       detailed,
       note,
       discount,
-      prepaid: prepaidValue,
     });
-  }, [project, files, number, client, issuedAt, from, to, detailed, note, discount, prepaidValue]);
+  }, [selectedProjects, items, number, client, issuedAt, from, to, detailed, note, discount]);
 
   const html = useMemo(() => (inv ? invoiceHtml(inv, settings, fontCss) : ''), [inv, settings, fontCss]);
 
-  const alreadyInvoiced = project ? invoicedFileIds(invoices, project.id).size : 0;
-  const doneCount = project ? project.files.filter((f) => f.done).length : 0;
-  const m = project ? metrics(project) : null;
-  const canIssue = !!inv && files.length > 0 && inv.total >= 0;
+  const alreadyInvoiced = useMemo(
+    () => selectedProjects.reduce((s, p) => s + invoicedFileIds(invoices, p.id).size, 0),
+    [selectedProjects, invoices],
+  );
+  const doneCount = useMemo(
+    () => selectedProjects.reduce((s, p) => s + p.files.filter((f) => f.done).length, 0),
+    [selectedProjects],
+  );
+  const totalCount = useMemo(
+    () => selectedProjects.reduce((s, p) => s + p.files.length, 0),
+    [selectedProjects],
+  );
+  const canIssue = !!inv && items.length > 0 && inv.total >= 0;
+
+  const toggleProject = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const issue = async (withPdf) => {
     const id = uid();
@@ -93,11 +103,15 @@ export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
     try {
       let saved = null;
       if (withPdf) {
+        const namePart =
+          selectedProjects.length === 1
+            ? selectedProjects[0].name.replace(/[\\/:*?"<>|]/g, '_')
+            : `${selectedProjects.length}-projects`;
         saved = await api.invoicePdf({
           html,
-          defaultName: `فاکتور-${inv.number}-${project.name.replace(/[\\/:*?"<>|]/g, '_')}.pdf`,
+          defaultName: `فاکتور-${inv.number}-${namePart}.pdf`,
         });
-        if (!saved) return; // user cancelled the save dialog — don't create the invoice
+        if (!saved) return; // user cancelled save dialog
       }
       dispatch({ type: 'addInvoice', invoice: record });
       toast(
@@ -139,7 +153,10 @@ export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
           {inv && (
             <div className="foot-summary">
               <span>
-                <Icon name="film" size={15} /> {num(files.length)} فایل
+                <Icon name="layers" size={15} /> {num(selectedProjects.length)} پروژه
+              </span>
+              <span>
+                <Icon name="film" size={15} /> {num(items.length)} فایل
               </span>
               <span>
                 <Icon name="clock" size={15} /> {sec(inv.sec)} ثانیه
@@ -161,20 +178,51 @@ export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
     >
       <div className="inv-layout">
         <div className="inv-form">
-          <Field label="پروژه">
-            <select className="select full" value={pid} onChange={(e) => setPid(e.target.value)} disabled={!!projectId}>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="field">
+            <div className="multi-head">
+              <span className="field-label">انتخاب پروژه‌ها ({num(selectedIds.length)} از {num(projects.length)})</span>
+              <div className="multi-actions">
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setSelectedIds(projects.map((p) => p.id))}
+                >
+                  انتخاب همه
+                </button>
+                {selectedIds.length > 0 && (
+                  <button type="button" className="link danger" onClick={() => setSelectedIds([])}>
+                    پاک کردن
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="multi-list">
+              {projects.map((p) => {
+                const on = selectedIds.includes(p.id);
+                const cnt = pickFiles(p, invoices, { from, to, onlyNew }).length;
+                return (
+                  <button
+                    type="button"
+                    key={p.id}
+                    className={`multi-item ${on ? 'on' : ''}`}
+                    onClick={() => toggleProject(p.id)}
+                  >
+                    <span className={`multi-check ${on ? 'on' : ''}`}>
+                      <Icon name="check" size={12} stroke={3} />
+                    </span>
+                    <i className="multi-dot" style={{ background: `hsl(${hueOf(p.name)} 85% 62%)` }} />
+                    <span className="ellipsis" dir="auto" title={p.name}>{p.name}</span>
+                    <small className="muted">{num(cnt)} فایل</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-          {project && (
+          {selectedProjects.length > 0 && (
             <div className="chips tight">
               <Badge tone="green" icon="check">
-                {num(doneCount)} فایل انجام‌شده از {num(m.nFiles)}
+                {num(doneCount)} فایل انجام‌شده از {num(totalCount)}
               </Badge>
               {alreadyInvoiced > 0 && (
                 <Badge tone="violet" icon="receipt">
@@ -219,22 +267,12 @@ export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
             <Field label="تخفیف (اختیاری)">
               <NumberField value={discount} onChange={setDiscount} suffix={TOMAN} />
             </Field>
-            <Field label="پرداخت شده تاکنون" hint="از پرداخت‌های ثبت‌شده پروژه محاسبه شده است">
-              <NumberField
-                value={prepaidValue}
-                onChange={(v) => {
-                  setPrepaidTouched(true);
-                  setPrepaid(v === '' ? 0 : v);
-                }}
-                suffix={TOMAN}
-              />
-            </Field>
-            <Field label="یادداشت فاکتور (اختیاری)">
+            <Field label="یادداشت فاکتور (اختیاری)" className="span-2">
               <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={settings.invoiceNote} />
             </Field>
           </div>
 
-          {project && files.length === 0 && (
+          {selectedProjects.length > 0 && items.length === 0 && (
             <div className="notice warn">
               <Icon name="alert" size={18} />
               فایل انجام‌شده‌ای با این شرایط پیدا نشد. بازه تاریخ را تغییر دهید یا فایل‌ها را «انجام شد» کنید.
@@ -253,16 +291,22 @@ export default function InvoiceModal({ open, onClose, projectId, onIssued }) {
             <Icon name="file" size={15} /> پیش‌نمایش PDF
           </div>
           <div className="inv-frame-wrap">
-            <div style={{ width: 794 * SCALE, height: frameH * SCALE, margin: '0 auto', direction: 'ltr' }}>
-              <iframe
-                ref={frame}
-                title="invoice-preview"
-                sandbox="allow-same-origin"
-                srcDoc={html}
-                onLoad={onFrameLoad}
-                style={{ width: 794, height: frameH, transform: `scale(${SCALE})`, transformOrigin: 'top left', border: 0, background: '#fff', borderRadius: 4 }}
-              />
-            </div>
+            {inv ? (
+              <div style={{ width: 794 * SCALE, height: frameH * SCALE, margin: '0 auto', direction: 'ltr' }}>
+                <iframe
+                  ref={frame}
+                  title="invoice-preview"
+                  sandbox="allow-same-origin"
+                  srcDoc={html}
+                  onLoad={onFrameLoad}
+                  style={{ width: 794, height: frameH, transform: `scale(${SCALE})`, transformOrigin: 'top left', border: 0, background: '#fff', borderRadius: 4 }}
+                />
+              </div>
+            ) : (
+              <div className="muted" style={{ textAlign: 'center', padding: 60 }}>
+                حداقل یک پروژه را انتخاب کنید تا پیش‌نمایش فاکتور نمایش داده شود.
+              </div>
+            )}
           </div>
         </div>
       </div>

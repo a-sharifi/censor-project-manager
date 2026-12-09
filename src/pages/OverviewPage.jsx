@@ -12,8 +12,8 @@ import { daysBetween, toJ } from '../lib/jalali.js';
 
 export default function OverviewPage({ go, openImport }) {
   const { state } = useStore();
-  const { projects, settings } = state;
-  const o = useMemo(() => overall(projects), [projects]);
+  const { projects, invoices, settings } = state;
+  const o = useMemo(() => overall(projects, invoices), [projects, invoices]);
   const st = useMemo(() => buildStats(projects, '30'), [projects]);
   const rows = useMemo(() => projects.map((p) => ({ p, m: metrics(p) })), [projects]);
   const last14 = st.daily.slice(-14).map((d) => ({

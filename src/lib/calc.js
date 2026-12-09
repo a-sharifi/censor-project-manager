@@ -2,6 +2,19 @@
 
 export const fileCost = (f, rate) => Math.round(((f.durationSec || 0) / 60) * (rate || 0));
 
+export const invoicePaid = (inv) =>
+  (inv?.payments || []).reduce((s, x) => s + (x.amount || 0), 0) + (inv?.prepaid || 0);
+
+export const invoiceRemaining = (inv) => Math.max(0, (inv?.total || 0) - invoicePaid(inv));
+
+export const invoiceStatus = (inv) => {
+  const paid = invoicePaid(inv);
+  const total = inv?.total || 0;
+  if (total > 0 && paid >= total) return 'paid';
+  if (paid > 0) return 'partial';
+  return inv?.status === 'paid' ? 'paid' : 'issued';
+};
+
 export function metrics(p) {
   let totalSec = 0;
   let doneSec = 0;
@@ -58,7 +71,7 @@ export function metrics(p) {
   };
 }
 
-export function overall(projects) {
+export function overall(projects, invoices = []) {
   const o = {
     projects: projects.length,
     activeProjects: 0,
@@ -89,14 +102,14 @@ export function overall(projects) {
     o.totalCost += m.totalCost;
     o.earned += m.earned;
     o.remainCost += m.remainCost;
-    o.received += m.received;
-    o.outstanding += m.outstanding;
     o.nFiles += m.nFiles;
     o.doneFiles += m.doneFiles;
     o.remainFiles += m.remainFiles;
     if (m.isDone) o.doneProjects += 1;
     else o.activeProjects += 1;
   }
+  o.received = invoices.reduce((s, inv) => s + invoicePaid(inv), 0);
+  o.outstanding = o.earned - o.received;
   o.progress = o.totalSec > 0 ? o.doneSec / o.totalSec : 0;
   return o;
 }
